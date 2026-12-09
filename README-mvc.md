@@ -2,6 +2,8 @@
 
 Backend Express/TS + frontend React/TS, al posto del vecchio n8n+vanilla-JS (`index.html` in radice è la versione legacy). Notion resta il database, dietro il Model layer del backend: il frontend non lo chiama mai direttamente.
 
+Per la descrizione di ogni funzionalità, ruolo per ruolo, vedi [FUNZIONALITA.md](FUNZIONALITA.md).
+
 ## Struttura
 
 ```
