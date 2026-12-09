@@ -361,7 +361,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
           await ProxyApi.timbra({
             nome, username, struttura: timbraStrutturaNome || strut.nome, data: oggi,
             oraEntrata: timbratoEntrata, oraUscita: ora, oreTotali,
-            stato: timbraFuoriTurno ? "Fuori turno" : serveApprovazioneCausale ? "Causale da approvare" : "Regolare",
+            stato: timbraFuoriTurno ? "Fuori turno" : "Regolare",
             approvazione: timbraFuoriTurno || serveApprovazioneCausale ? "Necessaria approvazione" : "Regolare",
             turno: timbraTurno ? timbraTurno.tipo : "",
             causaleEntrata: cIng?.etichetta || "", motivoEntrata: timbraMotivo,
