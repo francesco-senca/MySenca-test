@@ -42,7 +42,7 @@ function parseFerie(raw: unknown): any[] {
 // Stesso problema per la lista timbrature GP: normalizziamo id->pageId.
 function parseTimbratureList(raw: unknown): any[] {
   const arr = Array.isArray(raw) ? raw : raw ? [raw] : [];
-  return arr.map((item: any) => ({ ...item, pageId: item.pageId || item.id || "", nome: item.nome || item.dipendente || "" }));
+  return arr.map((item: any) => ({ ...item, pageId: item.pageId || item.id || "", nome: item.nome || item.dipendente || "", note: typeof item.note === "string" ? item.note : "" }));
 }
 
 export default function GestionePersonaleView({ nome, username, showRoleSwitch, onShowRoleChooser, onLogout }: Props) {
@@ -286,6 +286,7 @@ export default function GestionePersonaleView({ nome, username, showRoleSwitch, 
                             <div style={{ marginBottom: 6 }}>
                               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--text-dark)" }}>{t.nome}</div>
                               <div style={{ fontSize: 12, color: "var(--text-light)" }}>{fmtDateIt(t.data)} · {t.struttura} · {t.oraEntrata || "—"}→{t.oraUscita || "—"}</div>
+                              {t.note && <div className="tb-note-gp">📝 {t.note}</div>}
                             </div>
                             <div style={{ display: "flex", gap: "0.5rem" }}>
                               <button disabled={!!gpTimbBusy} onClick={() => gpTimbraturaAction("approva", t.pageId)} style={{ padding: "0.4rem 0.8rem", background: "#D5F0E0", color: "#1A6B3A", border: "none", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: "pointer", opacity: gpTimbBusy && !busyA ? 0.5 : 1 }}>{busyA ? "..." : "✅ Approva"}</button>
@@ -314,6 +315,7 @@ export default function GestionePersonaleView({ nome, username, showRoleSwitch, 
                               <div>
                                 <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-dark)" }}>{tb.nome}</div>
                                 <div style={{ fontSize: 11, color: "var(--text-light)" }}>{fmtDateIt(tb.data)} · {tb.struttura || "—"} · {tb.oraEntrata || "—"}→{tb.oraUscita || "—"}</div>
+                                {tb.note && <div className="tb-note-gp">📝 {tb.note}</div>}
                               </div>
                               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                                 {tb.eliminata ? (
