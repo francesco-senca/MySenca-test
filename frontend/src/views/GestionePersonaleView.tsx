@@ -12,6 +12,7 @@ import ExportPdfGP from "./gp/ExportPdfGP.js";
 import StruttureGP from "./gp/StruttureGP.js";
 import TimesheetGP from "./gp/TimesheetGP.js";
 import DocumentiDipendenteGP from "./gp/DocumentiDipendenteGP.js";
+import TotpSetup from "../components/TotpSetup.js";
 
 type GPView = "home" | "dipendenti" | "turni" | "timbrature" | "comunicazioni" | "ferie" | "strutture" | "buste";
 
@@ -178,6 +179,7 @@ export default function GestionePersonaleView({ nome, username, showRoleSwitch, 
                   </div>
                 ))}
               </div>
+              <TotpSetup username={username} />
             </div>
           )}
 

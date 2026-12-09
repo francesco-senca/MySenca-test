@@ -105,7 +105,17 @@ async function buildAllegatoProps(input: { fileBase64?: string; fileName?: strin
   return props;
 }
 
+export class FirmaNonConsentitaError extends Error {
+  constructor() { super("Questo documento non è in attesa di firma."); }
+}
+
 export const DocumentiModel = {
+  // Lancia un errore se il pageId non appartiene al database Documenti.
+  async findById(pageId: string): Promise<Documento> {
+    const page = await notion.getPageInDb(DB_DOCUMENTI, pageId);
+    return fromNotionPage(page);
+  },
+
   async listByUsername(username: string): Promise<Documento[]> {
     const res: any = await notion.queryDatabase(DB_DOCUMENTI, {
       filter: { property: "Username", rich_text: { equals: username } },
@@ -154,7 +164,12 @@ export const DocumentiModel = {
   // Il dipendente carica la versione firmata: sostituisce l'allegato e passa lo stato
   // in verifica. Consentito solo se il documento richiede firma ed è in stato "Da firmare"
   // o "Respinto" (per permettere nuovi tentativi dopo uno scarto).
+  // Il controllo dello stato è qui, così vale per qualunque chiamante.
   async caricaFirmato(pageId: string, input: { fileBase64: string; fileName: string; contentType?: string }): Promise<void> {
+    const doc = await DocumentiModel.findById(pageId);
+    if (!doc.richiedeFirma || (doc.statoFirma !== "Da firmare" && doc.statoFirma !== "Respinto")) {
+      throw new FirmaNonConsentitaError();
+    }
     const today = new Date().toISOString().slice(0, 10);
     const allegatoProps = await buildAllegatoProps(input);
     await notion.updatePageInDb(DB_DOCUMENTI, pageId, {

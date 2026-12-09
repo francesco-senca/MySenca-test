@@ -46,7 +46,8 @@ MySenca è la web app interna di Senca Senior Care per gestire il personale dell
 - Un'utenza **bloccata** (decisione dell'Admin) o **disattivata** non può entrare. Il motivo viene mostrato solo a chi ha inserito la password corretta.
 
 ### Autenticazione a due fattori (TOTP)
-- È facoltativa e si attiva dal **Profilo** del Dipendente, con un'app di autenticazione (QR code oppure chiave manuale).
+- È facoltativa e si attiva con un'app di autenticazione (QR code oppure chiave manuale).
+- Il riquadro di configurazione è disponibile in **tutte le interfacce**: Profilo del Dipendente e Home di Gestione personale, Privacy e Admin. Agisce sempre sull'account collegato.
 - Con il TOTP attivo il login diventa: password, poi codice a 6 cifre, da inserire entro 5 minuti. Ogni codice si può usare una sola volta.
 - Per disattivarlo serve un codice valido.
 - Se un utente perde il telefono, un Admin può azzerargli il TOTP togliendo la spunta "TOTP Attivo" sulla sua riga Utenti in Notion.
@@ -91,6 +92,11 @@ Navigazione in basso con **Home · Timbra · Turni · Profilo**. In alto ci sono
 
 ### Documenti
 - "I miei documenti": contratti, buste paga, certificati e altro, con il pulsante "Apri / scarica".
+- **Documenti da firmare**: lo stato è indicato su ogni documento (Da firmare, Firmato in attesa di verifica, Firmato, Firma respinta).
+  - Il dipendente scarica il documento, lo firma e lo ricarica con **"Carica documento firmato"**.
+  - Il documento passa "In attesa di verifica" e torna a GP o Privacy per l'esito.
+  - Se la firma viene respinta, si può ricaricare.
+  - Il caricamento è consentito solo sui propri documenti e solo quando sono "Da firmare" o "Respinto".
 
 ### Informazioni e Contatti
 - Informazioni aziendali e **Contatti utili**, presi da Notion.
@@ -291,6 +297,7 @@ Tutte le rotte sono sotto `/api` e richiedono un token, tranne `health`, `auth/*
 | `POST /security-audit/ingest` | segreto GitHub | Riceve il report settimanale |
 | `/totp` | qualsiasi utente | status, setup, confirm, disable del **proprio** TOTP |
 | `/turni`, `/contatti` | qualsiasi utente | Turni e contatti utili |
+| `/miei-documenti` | Dipendente | Elenco dei **propri** documenti, carica firmato (solo sui propri documenti "Da firmare" o "Respinto") |
 | `/dipendenti` | Admin, GP | Elenco, senza username, salva anagrafica |
 | `/utenti` | Admin | Elenco, crea, elimina, riattiva, ruoli |
 | `/ticket` | Admin | Elenco, crea, stato, note |
@@ -313,7 +320,5 @@ Tutte le rotte sono sotto `/api` e richiedono un token, tranne `health`, `auth/*
 
 Punti emersi durante la stesura di questo documento, verificati sul codice:
 
-- **Firma dei documenti lato dipendente**: il GP può marcare un documento come "da firmare", e il backend e il client API hanno `carica-firmato`. Però la vista Dipendente **non ha un pulsante per ricaricare il documento firmato**, e la rotta `/documenti` non è aperta al ruolo Dipendente. Il documento quindi resta "Da firmare", a meno che il file firmato non venga caricato da GP o Privacy.
-- **TOTP solo per chi ha il ruolo Dipendente**: la configurazione del secondo fattore si trova solo nel Profilo della vista Dipendente. Un utente solo Admin, solo GP o solo Privacy non ha un punto dall'interfaccia per attivarlo.
 - **Stato in memoria**: la sospensione dopo i tentativi falliti e la cache dell'audit log si azzerano al riavvio. Il backend deve girare su **una sola istanza** (`WEB_CONCURRENCY=1`).
 - **Nessun test automatico**: la CI verifica solo che il codice compili.

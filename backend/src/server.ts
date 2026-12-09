@@ -15,6 +15,7 @@ import { dipendentiProxyRouter } from "./routes/proxy.routes.js";
 import { postsRouter } from "./routes/posts.routes.js";
 import { incaricatiRouter } from "./routes/incaricati.routes.js";
 import { documentiRouter } from "./routes/documenti.routes.js";
+import { mieiDocumentiRouter } from "./routes/mieiDocumenti.routes.js";
 import { segnalazioniRouter } from "./routes/segnalazioni.routes.js";
 import { ticketRouter } from "./routes/ticket.routes.js";
 import { statusLavoriRouter } from "./routes/statusLavori.routes.js";
@@ -161,6 +162,7 @@ app.use("/api/proxy", requireRole("Gestione personale", "Dipendente"), dipendent
 app.use("/api/posts", requireRole("Privacy"), postsRouter);
 app.use("/api/incaricati", requireRole("Privacy"), incaricatiRouter);
 app.use("/api/documenti", requireRole("Gestione personale", "Privacy"), documentiRouter);
+app.use("/api/miei-documenti", requireRole("Dipendente"), mieiDocumentiRouter);
 app.use("/api/segnalazioni", requireRole("Privacy"), segnalazioniRouter);
 app.use("/api/ticket", requireRole("Admin"), ticketRouter);
 app.use("/api/status-lavori", requireRole("Privacy"), statusLavoriRouter);

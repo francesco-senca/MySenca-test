@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { ProxyApi } from "../services/ProxyApi.js";
+import { MieiDocumentiApi } from "../services/DocumentiApi.js";
 import RoleSwitchMini from "../components/RoleSwitchMini.js";
 import Logo from "../components/Logo.js";
 import { NavIcons } from "../components/NavIcons.js";
@@ -101,6 +102,8 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   const [comSel, setComSel] = useState<any>(null);
   const [docs, setDocs] = useState<any[]>([]);
   const [docsLoading, setDocsLoading] = useState(false);
+  const [firmaBusy, setFirmaBusy] = useState<string | null>(null);
+  const [firmaMsg, setFirmaMsg] = useState<{ pageId: string; text: string; ok: boolean } | null>(null);
   const [profilo, setProfilo] = useState<any>(null);
   const [contatti, setContatti] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -165,7 +168,34 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   }
   function loadDocs() {
     setDocsLoading(true);
-    ProxyApi.documentiLista({ username }).then(r => { setDocs(Array.isArray(r) ? r : []); setDocsLoading(false); });
+    // Lettura diretta dal backend (porta anche stato firma e pageId); se non
+    // disponibile si ripiega sul vecchio elenco via n8n, in sola lettura.
+    MieiDocumentiApi.list()
+      .catch(() => ProxyApi.documentiLista({ username }))
+      .then(r => { setDocs(Array.isArray(r) ? r : []); setDocsLoading(false); })
+      .catch(() => { setDocs([]); setDocsLoading(false); });
+  }
+  function caricaFirmato(pageId: string, e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 14 * 1024 * 1024) { setFirmaMsg({ pageId, text: "⚠️ File troppo grande (max 14MB).", ok: false }); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setFirmaBusy(pageId);
+      setFirmaMsg(null);
+      try {
+        await MieiDocumentiApi.caricaFirmato(pageId, String(reader.result), file.name, file.type || "application/octet-stream");
+        setFirmaMsg({ pageId, text: "✅ Documento firmato inviato: ora è in attesa di verifica.", ok: true });
+        loadDocs();
+      } catch (err: any) {
+        setFirmaMsg({ pageId, text: `❌ ${err?.message || "Invio non riuscito."}`, ok: false });
+      } finally {
+        setFirmaBusy(null);
+      }
+    };
+    reader.onerror = () => setFirmaMsg({ pageId, text: "❌ Lettura del file non riuscita.", ok: false });
+    reader.readAsDataURL(file);
   }
 
   useEffect(() => {
@@ -808,6 +838,31 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
                   {d.note && <div style={{ fontSize: 12, color: "var(--text-light)", marginTop: 2 }}>{d.note}</div>}
                   {link && <div style={{ marginTop: 6 }}><a href={link} target="_blank" rel="noreferrer" style={{ color: "var(--teal)", fontWeight: 700, fontSize: 13 }}>📎 Apri / scarica</a></div>}
                   {d.caricatoDa && <div style={{ fontSize: 10, color: "var(--text-light)", marginTop: 4 }}>Caricato da {d.caricatoDa}</div>}
+                  {d.richiedeFirma && d.pageId && (() => {
+                    const daFirmare = d.statoFirma === "Da firmare" || d.statoFirma === "Respinto";
+                    const badge =
+                      d.statoFirma === "Da firmare" ? { t: "✍️ Da firmare", bg: "#FEF3CD", c: "#7A5800" } :
+                      d.statoFirma === "Respinto" ? { t: "❌ Firma respinta: ricarica il documento firmato", bg: "#FCE4E4", c: "#7A1A1A" } :
+                      d.statoFirma === "In attesa di verifica" ? { t: "🔍 Firmato, in attesa di verifica", bg: "#DDEEFF", c: "#1A4A7A" } :
+                      d.statoFirma === "Firmato" ? { t: "✅ Firmato", bg: "#D5F0E0", c: "#1A6B3A" } : null;
+                    return (
+                      <div style={{ marginTop: 8 }}>
+                        {badge && <div style={{ display: "inline-block", padding: "2px 9px", borderRadius: 10, fontSize: 11, fontWeight: 800, background: badge.bg, color: badge.c }}>{badge.t}</div>}
+                        {daFirmare && (
+                          <>
+                            <div style={{ fontSize: 11, color: "var(--text-light)", marginTop: 6 }}>Scarica il documento, firmalo e ricaricalo qui.</div>
+                            <label className="update-btn" style={{ display: "block", textAlign: "center", marginTop: 6, background: "var(--teal)", cursor: firmaBusy ? "default" : "pointer", opacity: firmaBusy && firmaBusy !== d.pageId ? 0.5 : 1 }}>
+                              {firmaBusy === d.pageId ? "Invio in corso..." : "📤 Carica documento firmato"}
+                              <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" style={{ display: "none" }} disabled={!!firmaBusy} onChange={e => caricaFirmato(d.pageId, e)} />
+                            </label>
+                          </>
+                        )}
+                        {firmaMsg && firmaMsg.pageId === d.pageId && (
+                          <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: firmaMsg.ok ? "#1A6B3A" : "#7A1A1A" }}>{firmaMsg.text}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

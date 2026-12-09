@@ -14,17 +14,19 @@ import AdminUtenti from "./AdminUtenti.js";
 import AdminTicket from "./AdminTicket.js";
 import AdminAuditLog from "./AdminAuditLog.js";
 import AdminSicurezza from "./AdminSicurezza.js";
+import TotpSetup from "../../components/TotpSetup.js";
 
 type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza";
 
 interface Props {
   nome: string;
+  username: string;
   showRoleSwitch: boolean;
   onShowRoleChooser: () => void;
   onLogout: () => void;
 }
 
-export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onLogout }: Props) {
+export default function AdminView({ nome, username, showRoleSwitch, onShowRoleChooser, onLogout }: Props) {
   const [screen, setScreen] = useState<AdminScreen>("home");
   const [dipendenti, setDipendenti] = useState<Dipendente[]>([]);
   const [dipLoading, setDipLoading] = useState(true);
@@ -76,7 +78,12 @@ export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onL
         </div>
         <div className="app-content">
           <RoleSwitchMini visible={showRoleSwitch} onClick={onShowRoleChooser} />
-          {screen === "home" && <AdminHome dipendentiSenzaUsername={senzaUsername} onGo={setScreen} />}
+          {screen === "home" && (
+            <>
+              <AdminHome dipendentiSenzaUsername={senzaUsername} onGo={setScreen} />
+              <TotpSetup username={username} />
+            </>
+          )}
           {screen === "abilitare" && (
             <AdminAbilitare dipendenti={senzaUsername} loading={dipLoading} onRefresh={fetchDipendenti} onCreated={() => { fetchDipendenti(); fetchUtenti(); }} />
           )}

@@ -49,6 +49,17 @@ export const notion = {
     return notionFetch<T>(`pages/${id}`, { method: "PATCH", body: JSON.stringify(body) });
   },
 
+  // Legge una pagina SOLO se appartiene al database indicato (stesso controllo di
+  // updatePageInDb): serve a verificare proprietario/stato prima di modificarla.
+  async getPageInDb<T = any>(databaseId: string, pageId: string): Promise<T> {
+    const id = assertPageId(pageId);
+    const page: any = await notionFetch(`pages/${id}`, { method: "GET" });
+    if (normId(page?.parent?.database_id) !== normId(databaseId)) {
+      throw new Error("Elemento non trovato in questa sezione.");
+    }
+    return page as T;
+  },
+
   // Upload binario in due fasi: 1) crea uno slot di upload, 2) invia i byte.
   // Restituisce il fileUploadId da usare nella proprietà "file" della pagina
   // (vedi attachFileUpload nel model che chiama questo client).
