@@ -5,8 +5,7 @@ import RoleSwitchMini from "../components/RoleSwitchMini.js";
 import Logo from "../components/Logo.js";
 import { NavIcons, TimbraIcons } from "../components/NavIcons.js";
 import {
-  CAUSALI_INGRESSO, CAUSALI_USCITA, CAUSALE_INGRESSO_DEFAULT, CAUSALE_USCITA_DEFAULT, MOTIVO_MAX,
-  trovaCausale, descriviCausale, causaliDaNote
+  CAUSALI_PRESENZE, MOTIVO_MAX, descriviCausale, causaliDaNote
 } from "../models/causaliTimbratura.js";
 import TotpSetup from "../components/TotpSetup.js";
 
@@ -120,19 +119,18 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   const [timbraTurno, setTimbraTurno] = useState<any>(null);
   const [timbraFuoriTurno, setTimbraFuoriTurno] = useState(false);
 
-  const [timbraCausale, setTimbraCausale] = useState(CAUSALE_INGRESSO_DEFAULT);
+  const [timbraCausale, setTimbraCausale] = useState("");
   const [timbraMotivo, setTimbraMotivo] = useState("");
   const [tbTab, setTbTab] = useState<"timbra" | "registro">("timbra");
   const [tbOra, setTbOra] = useState(() => new Date());
   const [sheet, setSheet] = useState<"ingresso" | "uscita" | null>(null);
-  const [sheetCausale, setSheetCausale] = useState("");
   const [sheetMotivo, setSheetMotivo] = useState("");
-  const [sheetErr, setSheetErr] = useState("");
+  const [sheetCerca, setSheetCerca] = useState("");
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const [dimOpen, setDimOpen] = useState(false);
   const [dimMsg, setDimMsg] = useState<{ text: string; type: string } | null>(null);
-  const [dim, setDim] = useState({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: CAUSALE_INGRESSO_DEFAULT, causaleUscita: CAUSALE_USCITA_DEFAULT });
+  const [dim, setDim] = useState({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" });
 
   const [ferieForm, setFerieForm] = useState<"Ferie" | "ROL" | null>(null);
   const [ferieInput, setFerieInput] = useState({ inizio: "", fine: "", ore: "", note: "" });
@@ -222,7 +220,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
       setTimbraStrutturaNome(saved.timbraStrutturaNome || null);
       setTimbraTurno(saved.timbraTurno || null);
       setTimbraFuoriTurno(!!saved.timbraFuoriTurno);
-      setTimbraCausale(saved.timbraCausale || CAUSALE_INGRESSO_DEFAULT);
+      setTimbraCausale(saved.timbraCausale || "");
       setTimbraMotivo(saved.timbraMotivo || "");
       setTimbraMsg({ text: `🔵 Hai un'entrata in corso dalle ${saved.timbratoEntrata}. Ricordati di timbrare l'uscita.`, type: "warn" });
     }
@@ -236,29 +234,25 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
     return () => clearInterval(id);
   }, [tab]);
 
-  // Pannello causale: Esc per chiudere e focus sul campo selezionato all'apertura.
+  // Pannello causale: Esc per chiudere e focus sul campo Cerca all'apertura.
   useEffect(() => {
     if (!sheet) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(null); };
     document.addEventListener("keydown", onKey);
-    sheetRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+    sheetRef.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
     return () => document.removeEventListener("keydown", onKey);
   }, [sheet]);
 
   function apriSheet(tipo: "ingresso" | "uscita") {
-    setSheetCausale(tipo === "ingresso" ? CAUSALE_INGRESSO_DEFAULT : CAUSALE_USCITA_DEFAULT);
-    setSheetMotivo(""); setSheetErr(""); setSheet(tipo);
+    setSheetMotivo(""); setSheetCerca(""); setSheet(tipo);
   }
-  function confermaSheet() {
+  // Conferma la causale scelta (vuota se "Salta") e avvia la timbratura con la logica GPS.
+  function confermaSheet(causale: string) {
     if (!sheet) return;
-    const elenco = sheet === "ingresso" ? CAUSALI_INGRESSO : CAUSALI_USCITA;
-    const c = trovaCausale(elenco, sheetCausale);
-    if (!c) return;
-    if (c.richiedeMotivo && !sheetMotivo.trim()) { setSheetErr("Per questa causale il motivo è obbligatorio."); return; }
     const motivo = sheetMotivo.trim();
     const tipo = sheet;
     setSheet(null);
-    if (tipo === "ingresso") doTimbraEntrata(c.codice, motivo); else doTimbraUscita(c.codice, motivo);
+    if (tipo === "ingresso") doTimbraEntrata(causale, motivo); else doTimbraUscita(causale, motivo);
   }
 
   function doRefresh() {
@@ -353,25 +347,22 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
         const oggi = now.toISOString().split("T")[0];
         const oreTotali = Math.round((now.getTime() - new Date(timbraEntrataFull).getTime()) / 36000) / 100;
         setTimbraMsg({ text: "⏳ Salvataggio in corso...", type: "warn" });
-        const cIng = trovaCausale(CAUSALI_INGRESSO, timbraCausale);
-        const cUsc = trovaCausale(CAUSALI_USCITA, causaleUscita);
-        const serveApprovazioneCausale = !!(cIng?.richiedeApprovazione || cUsc?.richiedeApprovazione);
-        const note = `Ingresso: ${descriviCausale(cIng, timbraMotivo)} · Uscita: ${descriviCausale(cUsc, motivoUscita)}`;
+        const note = `Ingresso: ${descriviCausale(timbraCausale, timbraMotivo)} · Uscita: ${descriviCausale(causaleUscita, motivoUscita)}`;
         try {
           await ProxyApi.timbra({
             nome, username, struttura: timbraStrutturaNome || strut.nome, data: oggi,
             oraEntrata: timbratoEntrata, oraUscita: ora, oreTotali,
             stato: timbraFuoriTurno ? "Fuori turno" : "Regolare",
-            approvazione: timbraFuoriTurno || serveApprovazioneCausale ? "Necessaria approvazione" : "Regolare",
+            approvazione: timbraFuoriTurno ? "Necessaria approvazione" : "Regolare",
             turno: timbraTurno ? timbraTurno.tipo : "",
-            causaleEntrata: cIng?.etichetta || "", motivoEntrata: timbraMotivo,
-            causaleUscita: cUsc?.etichetta || "", motivoUscita,
+            causaleEntrata: timbraCausale, motivoEntrata: timbraMotivo,
+            causaleUscita, motivoUscita,
             note,
             lat: pos.coords.latitude, lng: pos.coords.longitude
           });
           setTimbraMsg({ text: `✅ Uscita registrata alle ${ora}. Ore lavorate: ${oreTotali.toFixed(2)}h`, type: "ok" });
           setTimbratoEntrata(null); setTimbraEntrataFull(null);
-          setTimbraCausale(CAUSALE_INGRESSO_DEFAULT); setTimbraMotivo("");
+          setTimbraCausale(""); setTimbraMotivo("");
           pulisciTimbraturaLocale(username);
           ProxyApi.timbratureRead(username).then(r => setTimbrature(Array.isArray(r) ? r : []));
         } catch {
@@ -402,14 +393,8 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
     if (entrataDt > ora) { setDimMsg({ text: "⚠️ L'orario di entrata non può essere nel futuro.", type: "err" }); return; }
     if (uscitaDt > ora) { setDimMsg({ text: "⚠️ Non puoi registrare un'uscita nel futuro: il turno non è ancora terminato.", type: "err" }); return; }
 
-    const cIng = trovaCausale(CAUSALI_INGRESSO, dim.causaleEntrata);
-    const cUsc = trovaCausale(CAUSALI_USCITA, dim.causaleUscita);
-    if ((cIng?.richiedeMotivo || cUsc?.richiedeMotivo) && !dim.motivo.trim()) {
-      setDimMsg({ text: "⚠️ Per la causale scelta il motivo è obbligatorio.", type: "err" });
-      return;
-    }
     const motivo = dim.motivo.trim();
-    const note = `Ingresso: ${descriviCausale(cIng, "")} · Uscita: ${descriviCausale(cUsc, "")} · Timbratura dimenticata${motivo ? ` - ${motivo}` : ""}`;
+    const note = `Ingresso: ${descriviCausale(dim.causaleEntrata, "")} · Uscita: ${descriviCausale(dim.causaleUscita, "")} · Timbratura dimenticata${motivo ? ` - ${motivo}` : ""}`;
 
     setDimMsg({ text: "⏳ Invio in corso...", type: "warn" });
     try {
@@ -417,12 +402,12 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
         nome, username, struttura: dim.struttura, data: dim.data,
         oraEntrata: dim.entrata, oraUscita: dim.uscita, oreTotali,
         stato: "Dimenticata", approvazione: "Necessaria approvazione", turno: "",
-        causaleEntrata: cIng?.etichetta || "", causaleUscita: cUsc?.etichetta || "", motivoEntrata: motivo, motivoUscita: motivo,
+        causaleEntrata: dim.causaleEntrata, causaleUscita: dim.causaleUscita, motivoEntrata: motivo, motivoUscita: motivo,
         note,
         lat: null, lng: null
       });
       setDimOpen(false); setDimMsg(null);
-      setDim({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: CAUSALE_INGRESSO_DEFAULT, causaleUscita: CAUSALE_USCITA_DEFAULT });
+      setDim({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" });
       setTimbraMsg({ text: "✅ Timbratura inviata. In attesa di approvazione dell'ufficio del personale.", type: "ok" });
       ProxyApi.timbratureRead(username).then(r => setTimbrature(Array.isArray(r) ? r : []));
     } catch {
@@ -631,9 +616,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
           const mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
           const dataEstesa = `${giorniSett[tbOra.getDay()]}, ${tbOra.getDate()} ${mesi[tbOra.getMonth()]} ${tbOra.getFullYear()}`;
           const oraStr = `${String(tbOra.getHours()).padStart(2, "0")}:${String(tbOra.getMinutes()).padStart(2, "0")}`;
-          const elencoSheet = sheet === "uscita" ? CAUSALI_USCITA : CAUSALI_INGRESSO;
-          const causaleSheet = trovaCausale(elencoSheet, sheetCausale);
-          const causaleInCorso = trovaCausale(CAUSALI_INGRESSO, timbraCausale);
+          const causaliFiltrate = CAUSALI_PRESENZE.filter(c => c.toLowerCase().includes(sheetCerca.trim().toLowerCase()));
           const registro = timbrature.slice().sort((a: any, b: any) => (soloData(a.data) > soloData(b.data) ? -1 : soloData(a.data) < soloData(b.data) ? 1 : 0)).slice(0, 30);
           const giorni: { data: string; items: any[] }[] = [];
           registro.forEach((tb: any) => {
@@ -672,7 +655,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
 
                 {timbratoEntrata && (
                   <div className="tb-servizio">
-                    In servizio dalle {timbratoEntrata} · {timbraStrutturaNome || "—"} · {causaleInCorso?.etichetta || "—"}
+                    In servizio dalle {timbratoEntrata} · {timbraStrutturaNome || "—"} · {timbraCausale || "—"}
                   </div>
                 )}
 
@@ -691,7 +674,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
                     <span className="tb-row-label">Uscita</span>
                     <span className="tb-row-chev">{TimbraIcons.chevron}</span>
                   </button>
-                  <button className="tb-row" onClick={() => { setDimOpen(true); setDimMsg(null); setDim({ data: oggiISO(), struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: CAUSALE_INGRESSO_DEFAULT, causaleUscita: CAUSALE_USCITA_DEFAULT }); }}>
+                  <button className="tb-row" onClick={() => { setDimOpen(true); setDimMsg(null); setDim({ data: oggiISO(), struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" }); }}>
                     <span className="tb-row-icon dim">{TimbraIcons.dimenticata}</span>
                     <span className="tb-row-label">Timbratura dimenticata</span>
                     <span className="tb-row-chev">{TimbraIcons.chevron}</span>
@@ -717,13 +700,15 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
                     </div>
                     <label className="dim-lbl">Causale ingresso</label>
                     <select className="dim-in" value={dim.causaleEntrata} onChange={e => setDimField("causaleEntrata", e.target.value)}>
-                      {CAUSALI_INGRESSO.map(c => <option key={c.codice} value={c.codice}>{c.etichetta}</option>)}
+                      <option value="">— Nessuna —</option>
+                      {CAUSALI_PRESENZE.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <label className="dim-lbl">Causale uscita</label>
                     <select className="dim-in" value={dim.causaleUscita} onChange={e => setDimField("causaleUscita", e.target.value)}>
-                      {CAUSALI_USCITA.map(c => <option key={c.codice} value={c.codice}>{c.etichetta}</option>)}
+                      <option value="">— Nessuna —</option>
+                      {CAUSALI_PRESENZE.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <label className="dim-lbl">Motivo{(trovaCausale(CAUSALI_INGRESSO, dim.causaleEntrata)?.richiedeMotivo || trovaCausale(CAUSALI_USCITA, dim.causaleUscita)?.richiedeMotivo) ? " (obbligatorio)" : " (facoltativo)"}</label>
+                    <label className="dim-lbl">Motivo (facoltativo)</label>
                     <input type="text" className="dim-in" maxLength={MOTIVO_MAX} placeholder="Es. dimenticanza, problema GPS..." value={dim.motivo} onChange={e => setDimField("motivo", e.target.value)} />
                     {dimMsg && <div className={`timbra-status ${dimMsg.type}`}>{dimMsg.text}</div>}
                     <button className="timbra-btn entrata" style={{ marginTop: "0.5rem" }} onClick={inviaTimbraturaDimenticata}>📤 Invia per approvazione</button>
@@ -769,21 +754,26 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
             {sheet && (
               <div className="tb-overlay" onClick={() => setSheet(null)}>
                 <div className="tb-sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="tb-sheet-titolo" onClick={e => e.stopPropagation()}>
-                  <div className="tb-sheet-title" id="tb-sheet-titolo">{sheet === "ingresso" ? "Causale ingresso" : "Causale uscita"}</div>
-                  <div role="radiogroup" aria-labelledby="tb-sheet-titolo">
-                    {elencoSheet.map(c => (
-                      <label className="tb-causale" key={c.codice}>
-                        <input type="radio" name="tb-causale" value={c.codice} checked={sheetCausale === c.codice} onChange={() => { setSheetCausale(c.codice); setSheetErr(""); }} />
-                        <span>{c.etichetta}</span>
-                      </label>
-                    ))}
+                  <div className="tb-sheet-head">
+                    <button className="tb-sheet-x" aria-label="Chiudi" onClick={() => setSheet(null)}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><line x1="5" y1="5" x2="19" y2="19" /><line x1="19" y1="5" x2="5" y2="19" /></svg>
+                    </button>
+                    <div className="tb-sheet-title" id="tb-sheet-titolo">Causali (Presenze)</div>
+                    <button className="tb-sheet-salta" onClick={() => confermaSheet("")}>Salta</button>
                   </div>
-                  <input type="text" className="tb-motivo" maxLength={MOTIVO_MAX} aria-label="Motivo" placeholder={causaleSheet?.richiedeMotivo ? "Motivo (obbligatorio)" : "Motivo (facoltativo)"} value={sheetMotivo} onChange={e => { setSheetMotivo(e.target.value); setSheetErr(""); }} />
-                  {causaleSheet?.richiedeApprovazione && <div style={{ fontSize: 12, color: "#7A5800", fontWeight: 700, marginTop: 6 }}>Questa causale richiede l'approvazione dell'ufficio del personale.</div>}
-                  {sheetErr && <div className="tb-sheet-err" role="alert">{sheetErr}</div>}
-                  <div className="tb-sheet-actions">
-                    <button className="tb-annulla" onClick={() => setSheet(null)}>Annulla</button>
-                    <button className={`timbra-btn ${sheet === "ingresso" ? "entrata" : "uscita"}`} onClick={confermaSheet}>{sheet === "ingresso" ? "Conferma ingresso" : "Conferma uscita"}</button>
+                  <div className="tb-cerca">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
+                    <input type="search" aria-label="Cerca" placeholder="Cerca…" value={sheetCerca} onChange={e => setSheetCerca(e.target.value)} />
+                  </div>
+                  <input type="text" className="tb-motivo" maxLength={MOTIVO_MAX} aria-label="Motivo" placeholder="Motivo (facoltativo)" value={sheetMotivo} onChange={e => setSheetMotivo(e.target.value)} />
+                  <div className="tb-lista">
+                    {causaliFiltrate.map(c => (
+                      <button className="tb-causale" key={c} onClick={() => confermaSheet(c)}>
+                        <span className="tb-causale-label">{c}</span>
+                        <span className="tb-row-chev">{TimbraIcons.chevron}</span>
+                      </button>
+                    ))}
+                    {causaliFiltrate.length === 0 && <div className="tb-vuoto">Nessuna causale trovata</div>}
                   </div>
                 </div>
               </div>
