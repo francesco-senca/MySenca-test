@@ -20,6 +20,8 @@ export default function LoginView({ onSuccess, sessionMsg }: Props) {
   // Token "MFA in attesa" ricevuto dopo la password corretta: senza, il backend
   // non accetta il codice (il TOTP si aggiunge alla password, non la sostituisce).
   const [mfaToken, setMfaToken] = useState("");
+  // Credenziali corrette ma dispositivo da approvare (o rifiutato/revocato).
+  const [msgDispositivo, setMsgDispositivo] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,6 +30,7 @@ export default function LoginView({ onSuccess, sessionMsg }: Props) {
     try {
       const res = await AuthApi.login(username, password, remember);
       setBusy(false);
+      if (res.dispositivoNonAutorizzato) { mostraDispositivo(res.messaggio); return; }
       if (res.requiresTotp && res.mfaToken) {
         setMfaToken(res.mfaToken);
         setAwaitingTotp(true);
@@ -51,6 +54,7 @@ export default function LoginView({ onSuccess, sessionMsg }: Props) {
     try {
       const res = await AuthApi.verifyTotp(mfaToken, totpCode, remember);
       setBusy(false);
+      if (res.dispositivoNonAutorizzato) { mostraDispositivo(res.messaggio); return; }
       if (res.ok && res.ruoli && res.token) {
         onSuccess(res.username || username, res.nome || username, res.ruoli, remember, res.token, res.createdTime);
       } else {
@@ -69,6 +73,27 @@ export default function LoginView({ onSuccess, sessionMsg }: Props) {
     setPassword("");
     setAwaitingTotp(false);
     setError(msg);
+  }
+
+  function mostraDispositivo(msg?: string) {
+    setMfaToken("");
+    setTotpCode("");
+    setPassword("");
+    setAwaitingTotp(false);
+    setMsgDispositivo(msg || "Questo dispositivo non è autorizzato. Contatta un amministratore.");
+  }
+
+  if (msgDispositivo) {
+    return (
+      <div className="login-screen">
+        <div className="login-logo-area"><div className="login-logo-wrap"><Logo size={168} /></div></div>
+        <div className="login-body" role="status">
+          <label className="field-label">Dispositivo non autorizzato</label>
+          <div style={{ fontSize: 14, color: "var(--text-mid)", fontWeight: 600, marginBottom: "1rem", lineHeight: 1.5 }}>{msgDispositivo}</div>
+          <button className="login-btn" type="button" onClick={() => setMsgDispositivo(null)}>Torna al login</button>
+        </div>
+      </div>
+    );
   }
 
   if (awaitingTotp) {

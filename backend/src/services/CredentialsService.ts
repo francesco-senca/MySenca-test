@@ -2,6 +2,7 @@ import { UtentiModel } from "../models/UtentiModel.js";
 import { DipendentiModel } from "../models/DipendentiModel.js";
 import { PasswordService } from "./PasswordService.js";
 import { EmailService } from "./EmailService.js";
+import { DispositiviService } from "./DispositiviService.js";
 import type { CreaUtenzaInput, CreaUtenzaResult } from "../types/domain.js";
 
 export const CredentialsService = {
@@ -36,6 +37,7 @@ export const CredentialsService = {
     await UtentiModel.archivia(pageId);
     const dip = await DipendentiModel.findByUsername(username);
     if (dip) await DipendentiModel.clearUsername(dip.pageId);
+    await DispositiviService.dimenticaUtente(username);
   },
 
   async riattivaUtenza(pageId: string): Promise<void> {

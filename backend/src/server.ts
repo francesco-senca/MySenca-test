@@ -26,12 +26,14 @@ import { auditRouter } from "./routes/audit.routes.js";
 import { turniRouter } from "./routes/turni.routes.js";
 import { contattiRouter } from "./routes/contatti.routes.js";
 import { totpRouter } from "./routes/totp.routes.js";
+import { dispositiviRouter } from "./routes/dispositivi.routes.js";
 import { securityAuditIngestRouter, securityAuditReadRouter } from "./routes/securityAudit.routes.js";
 import { auditMiddleware } from "./middleware/audit.middleware.js";
 import { apiLimiter, authLimiter } from "./middleware/rateLimit.middleware.js";
 import { authMiddleware } from "./middleware/auth.middleware.js";
 import { requireRole } from "./middleware/role.middleware.js";
 import { RotationService } from "./services/RotationService.js";
+import { DispositiviService } from "./services/DispositiviService.js";
 
 // Startup guards — fail fast on misconfiguration that would break security in production
 if (process.env.NODE_ENV === "production") {
@@ -47,6 +49,8 @@ if (process.env.NODE_ENV === "production") {
     process.exit(1);
   }
 }
+
+DispositiviService.verificaConfigurazione();
 
 // Rete di sicurezza a livello di processo — trovata necessaria testando oggi
 // l'autenticazione: alcuni controller (preesistenti, non introdotti da questo
@@ -164,6 +168,7 @@ app.use("/api/incaricati", requireRole("Privacy"), incaricatiRouter);
 app.use("/api/documenti", requireRole("Gestione personale", "Privacy"), documentiRouter);
 app.use("/api/miei-documenti", requireRole("Dipendente"), mieiDocumentiRouter);
 app.use("/api/segnalazioni", requireRole("Privacy"), segnalazioniRouter);
+app.use("/api/dispositivi", requireRole("Admin"), dispositiviRouter);
 app.use("/api/ticket", requireRole("Admin"), ticketRouter);
 app.use("/api/status-lavori", requireRole("Privacy"), statusLavoriRouter);
 app.use("/api/responsabili", requireRole("Privacy"), responsabiliRouter);

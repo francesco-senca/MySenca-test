@@ -49,6 +49,13 @@ Il `Dockerfile` in radice costruisce frontend e backend in un'unica immagine (il
 - `CORS_ORIGIN` sia impostata (es. `https://mysenca.onrender.com`), altrimenti non parte;
 - `WEB_CONCURRENCY` sia 1: l'audit log usa una cache in memoria e non regge più istanze.
 
+### Dispositivi autorizzati
+
+1. Crea il database Notion, una volta sola, dalla cartella `backend` con il `.env` compilato: `npx tsx src/scripts/creaDatabaseDispositivi.ts`.
+2. Imposta su Render `NOTION_DB_DISPOSITIVI` con il valore stampato. La funzione parte in modalità **osserva**: registra, non blocca.
+3. Approva i dispositivi da Admin → Dispositivi, a partire dai tuoi.
+4. Imposta `DISPOSITIVI_MODALITA=blocca`. Chi ha una sessione aperta prima del passo 2 dovrà rifare il login.
+
 ## CI
 
 - `.github/workflows/ci.yml`: typecheck e build di backend e frontend + build dell'immagine Docker, a ogni push su `main` e su ogni PR.

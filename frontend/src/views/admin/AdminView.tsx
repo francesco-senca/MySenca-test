@@ -14,9 +14,11 @@ import AdminUtenti from "./AdminUtenti.js";
 import AdminTicket from "./AdminTicket.js";
 import AdminAuditLog from "./AdminAuditLog.js";
 import AdminSicurezza from "./AdminSicurezza.js";
+import AdminDispositivi from "./AdminDispositivi.js";
+import { DispositiviApi } from "../../services/DispositiviApi.js";
 import TotpSetup from "../../components/TotpSetup.js";
 
-type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza";
+type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza" | "dispositivi";
 
 interface Props {
   nome: string;
@@ -34,6 +36,7 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
   const [utentiLoading, setUtentiLoading] = useState(false);
   const [ticket, setTicket] = useState<Ticket[]>([]);
   const [ticketLoading, setTicketLoading] = useState(false);
+  const [dispositiviInAttesa, setDispositiviInAttesa] = useState(0);
 
   const fetchDipendenti = useCallback(async () => {
     setDipLoading(true);
@@ -52,6 +55,12 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
   }, []);
 
   useEffect(() => { fetchDipendenti(); }, [fetchDipendenti]);
+  useEffect(() => {
+    if (screen !== "home") return;
+    DispositiviApi.list()
+      .then(r => setDispositiviInAttesa(r.dispositivi.filter(d => d.stato === "In attesa").length))
+      .catch(() => {}); // solo un contatore: l'errore si vede aprendo la sezione
+  }, [screen]);
   useEffect(() => { if (screen === "utenti") fetchUtenti(); }, [screen, fetchUtenti]);
   useEffect(() => { if (screen === "ticket") fetchTicket(); }, [screen, fetchTicket]);
 
@@ -80,7 +89,7 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
           <RoleSwitchMini visible={showRoleSwitch} onClick={onShowRoleChooser} />
           {screen === "home" && (
             <>
-              <AdminHome dipendentiSenzaUsername={senzaUsername} onGo={setScreen} />
+              <AdminHome dipendentiSenzaUsername={senzaUsername} dispositiviInAttesa={dispositiviInAttesa} onGo={setScreen} />
               <TotpSetup username={username} />
             </>
           )}
@@ -91,6 +100,7 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
           {screen === "ticket"  && <AdminTicket ticket={ticket} loading={ticketLoading} onRefresh={fetchTicket} />}
           {screen === "audit"   && <AdminAuditLog />}
           {screen === "sicurezza" && <AdminSicurezza />}
+          {screen === "dispositivi" && <AdminDispositivi />}
         </div>
       </div>
       <div className="bottom-nav">

@@ -56,6 +56,14 @@ MySenca è la web app interna di Senca Senior Care per gestire il personale dell
 - Dopo un login con "Ricordami", sui dispositivi compatibili l'app propone lo sblocco biometrico (WebAuthn).
 - Alle aperture successive compare la schermata "Bentornato" con "Sblocca con Face ID / impronta". In alternativa si può usare username e password.
 
+### Dispositivi autorizzati
+- Ogni utente entra solo dai dispositivi autorizzati per lui. La funzione ha tre modalità: **spenta**, **osservazione** (registra i dispositivi ma non blocca nessuno) e **blocco**.
+- Per **Admin, Gestione personale e Privacy** ogni dispositivo va approvato da un Admin. Per il **Dipendente** il primo dispositivo è autorizzato in automatico, i successivi vanno approvati. Chi ha più ruoli segue la regola più severa.
+- Da un dispositivo non autorizzato, anche con le credenziali giuste, compare un avviso e la sessione non parte. Dopo l'approvazione si accede di nuovo.
+- "Dispositivo" significa **browser**: cambiare browser, usare la navigazione in incognito o cancellare i cookie richiede una nuova approvazione.
+- Su un dispositivo condiviso serve un'autorizzazione per ogni persona.
+- Se nessun Admin riesce più a entrare, si imposta `Stato` = "Autorizzato" sulla riga del dispositivo in Notion, togliendo la spunta "Approvazione automatica", oppure si torna a `DISPOSITIVI_MODALITA=osserva`.
+
 ### Scadenza e revoca
 - Allo scadere del token compare "La sessione è scaduta. Accedi di nuovo."
 - Se un account viene disattivato o bloccato, i suoi token smettono di funzionare entro pochi secondi, senza aspettare la scadenza naturale.
@@ -235,6 +243,12 @@ Navigazione con **Home · Da abilitare · Utenti · Ticket**. Dalla Home si ragg
 - Ricerca per username o email.
 - Si possono **cambiare i ruoli** (principale e aggiuntivi), **riattivare** un'utenza bloccata o **eliminare** un'utenza.
 
+### Dispositivi
+- Elenco dei dispositivi registrati, con utente, stato, prima registrazione e ultimo login. Quelli in attesa sono in cima; il loro numero compare nella Home.
+- Si possono **autorizzare**, **rifiutare** o **revocare**. In modalità blocco la revoca ha effetto subito, anche sulle sessioni aperte.
+- Non si può revocare il dispositivo che si sta usando.
+- Eliminando un'utenza vengono rimossi anche i suoi dispositivi.
+
 ### Ticket
 - Le segnalazioni di problemi dell'app inviate dagli utenti.
 - Stato del ticket (Nuovo, In lavorazione, Risolto) e **note interne**.
@@ -267,6 +281,7 @@ Navigazione con **Home · Da abilitare · Utenti · Ticket**. Dalla Home si ragg
 
 - **Password** salvate con hash PBKDF2 e salt casuale, confrontate a tempo costante. Non sono mai salvate in chiaro.
 - **Sessioni**: JWT firmato dal server e verificato a ogni chiamata.
+- **Dispositivi autorizzati**: identificativo casuale in un cookie `HttpOnly`; su Notion si salva solo l'hash. In modalità blocco il token vale solo sul dispositivo su cui è stato emesso.
 - **Autorizzazione per ruolo** applicata dal backend, non solo nascosta nell'interfaccia.
 - **Isolamento dei dati**: un Dipendente vede e modifica solo i propri dati. Lo username viene preso sempre dal token, mai da quello inviato dal client.
 - **Cifratura** (AES-256-GCM, chiave `ENCRYPTION_KEY`) dei campi sensibili su Notion:
@@ -300,6 +315,7 @@ Tutte le rotte sono sotto `/api` e richiedono un token, tranne `health`, `auth/*
 | `/miei-documenti` | Dipendente | Elenco dei **propri** documenti, carica firmato (solo sui propri documenti "Da firmare" o "Respinto") |
 | `/dipendenti` | Admin, GP | Elenco, senza username, salva anagrafica |
 | `/utenti` | Admin | Elenco, crea, elimina, riattiva, ruoli |
+| `/dispositivi` | Admin | Elenco, cambio di stato |
 | `/ticket` | Admin | Elenco, crea, stato, note |
 | `/audit` | Admin | Elenco, verifica catena, evento |
 | `/security-audit/ultimo`, `/storico` | Admin | Report vulnerabilità |

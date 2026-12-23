@@ -48,6 +48,8 @@ export interface AuthResult {
   error?: string;
   requiresTotp?: boolean;
   mfaToken?: string;
+  dispositivoNonAutorizzato?: boolean;
+  messaggio?: string;
   token?: string;
 }
 

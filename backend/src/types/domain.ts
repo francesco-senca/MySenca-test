@@ -45,6 +45,21 @@ export interface UtenteWebApp {
   totpAbilitato: boolean;
 }
 
+export type StatoDispositivo = "In attesa" | "Autorizzato" | "Rifiutato" | "Revocato";
+
+export interface Dispositivo {
+  pageId: string;
+  nome: string;
+  username: string;
+  hash: string;
+  stato: StatoDispositivo;
+  automatico: boolean;
+  primoAccesso: string | null;
+  ultimoAccesso: string | null;
+  decisoDa: string;
+  decisoIl: string | null;
+}
+
 export interface AuthResult {
   ok: boolean;
   username?: string;
@@ -55,6 +70,9 @@ export interface AuthResult {
   error?: string;
   requiresTotp?: boolean;
   mfaToken?: string;
+  // Credenziali corrette, ma il dispositivo non è (ancora) autorizzato: nessun token.
+  dispositivoNonAutorizzato?: boolean;
+  messaggio?: string;
   token?: string;
 }
 
