@@ -27,7 +27,7 @@ export default function App() {
 
   switch (user.activeRole) {
     case "Admin":
-      return <AdminView nome={user.nome} showRoleSwitch={showRoleSwitch} onShowRoleChooser={reopenChooser} onLogout={logout} />;
+      return <AdminView nome={user.nome} username={user.username} showRoleSwitch={showRoleSwitch} onShowRoleChooser={reopenChooser} onLogout={logout} />;
     case "Gestione personale":
       return <GestionePersonaleView nome={user.nome} username={user.username} showRoleSwitch={showRoleSwitch} onShowRoleChooser={reopenChooser} onLogout={logout} />;
     case "Dipendente":

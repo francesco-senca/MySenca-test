@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { DocumentiModel } from "../models/DocumentiModel.js";
+import { DocumentiModel, FirmaNonConsentitaError } from "../models/DocumentiModel.js";
 
 // Etichetta del ruolo di chi carica, coerente con i ruoli reali dell'utente.
 function ruoloCaricamento(req: Request, richiesto: unknown): "GP" | "Privacy" {
@@ -48,7 +48,7 @@ export const DocumentiController = {
       await DocumentiModel.caricaFirmato(pageId, { fileBase64, fileName, contentType });
       res.json({ ok: true });
     } catch (e: any) {
-      res.status(502).json({ ok: false, error: e?.message || "Errore nel caricamento." });
+      res.status(e instanceof FirmaNonConsentitaError ? 409 : 502).json({ ok: false, error: e?.message || "Errore nel caricamento." });
     }
   },
 

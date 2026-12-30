@@ -17,6 +17,7 @@ function methodToAzione(method: string): AuditAzione {
 function overrideAzione(path: string, method: string): AuditAzione {
   if (path.includes("/stato")) return "UPDATE";
   if (path.includes("/nota")) return "UPDATE";
+  if (path.includes("/attivo")) return "UPDATE";
   if (path.includes("/gestione")) return "UPDATE";
   if (path.includes("/elimina")) return "DELETE";
   if (path.includes("/verifica-firma")) return "UPDATE";
@@ -52,7 +53,7 @@ function buildDettaglio(req: Request): string {
 
   if (req.body && typeof req.body === "object") {
     const b = req.body as Record<string, any>;
-    for (const campo of ["username", "pageId", "stato", "azione", "titolo", "categoria"]) {
+    for (const campo of ["username", "pageId", "stato", "attivo", "azione", "titolo", "categoria"]) {
       if (CAMPI_ESCLUSI.has(campo.toLowerCase())) continue;
       if (b[campo] !== undefined && b[campo] !== null && typeof b[campo] !== "object") {
         parti.push(`${campo}:${b[campo]}`);

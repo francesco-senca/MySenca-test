@@ -80,6 +80,14 @@ export const UtentiModel = {
     });
   },
 
+  async get(pageId: string): Promise<UtenteWebApp> {
+    return fromNotionPage(await notion.getPageInDb(DB_UTENTI, pageId));
+  },
+
+  async setAttivo(pageId: string, attivo: boolean): Promise<void> {
+    await notion.updatePageInDb(DB_UTENTI, pageId, { properties: { "Attivo": { checkbox: attivo } } });
+  },
+
   async archivia(pageId: string): Promise<void> {
     await notion.updatePageInDb(DB_UTENTI, pageId, { archived: true, properties: { "Attivo": { checkbox: false } } } as any);
   },

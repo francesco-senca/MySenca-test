@@ -54,6 +54,11 @@ export const SessionValidityService = {
     }
   },
 
+  // Dopo una modifica fatta dall'app: effetto immediato, senza attendere la cache.
+  dimentica(username: string): void {
+    cache.delete(username);
+  },
+
   async isValida(username: string): Promise<boolean> {
     return (await this.stato(username)).valida;
   }

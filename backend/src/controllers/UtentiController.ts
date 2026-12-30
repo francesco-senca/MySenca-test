@@ -36,6 +36,18 @@ export const UtentiController = {
     res.json({ ok: true });
   },
 
+  async attivo(req: Request, res: Response) {
+    const { pageId, attivo } = req.body || {};
+    if (!pageId || typeof attivo !== "boolean") { res.status(400).json({ ok: false, error: "Parametri mancanti o non validi." }); return; }
+    try {
+      const esito = await CredentialsService.impostaAttivo(String(pageId), attivo, req.user?.username || "");
+      res.status(esito.ok ? 200 : 400).json(esito);
+    } catch (e: any) {
+      console.error("[UtentiController] attivo:", e?.message || e);
+      res.status(502).json({ ok: false, error: "Errore nell'aggiornamento dell'utenza." });
+    }
+  },
+
   async aggiornaRuoli(req: Request, res: Response) {
     const { pageId, ruolo, ruoliAggiuntivi } = req.body || {};
     if (!pageId) { res.status(400).json({ ok: false, error: "pageId mancante" }); return; }

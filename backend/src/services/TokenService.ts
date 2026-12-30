@@ -34,6 +34,7 @@ export interface TokenPayload {
   username: string;
   ruolo: string;
   ruoli: string[];
+  did?: string; // hash del dispositivo su cui è stato fatto il login
 }
 
 // Token "MFA in attesa": emesso SOLO dopo una password corretta per un utente con
@@ -74,11 +75,11 @@ export const TokenService = {
     try {
       const decoded = jwt.verify(token, SECRET);
       if (typeof decoded === "string") return null;
-      const { username, ruolo, ruoli, typ } = decoded as Record<string, unknown>;
+      const { username, ruolo, ruoli, typ, did } = decoded as Record<string, unknown>;
       // Un token "MFA in attesa" non è una sessione.
       if (typ === "mfa") return null;
       if (!username || typeof username !== "string" || !ruolo || typeof ruolo !== "string") return null;
-      return { username, ruolo, ruoli: Array.isArray(ruoli) ? (ruoli as string[]) : [] };
+      return { username, ruolo, ruoli: Array.isArray(ruoli) ? (ruoli as string[]) : [], did: typeof did === "string" ? did : undefined };
     } catch {
       return null;
     }

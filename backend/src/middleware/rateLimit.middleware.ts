@@ -19,7 +19,7 @@ export const apiLimiter = rateLimit({
 
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 100, // una sede intera può uscire da un solo IP; il blocco per account resta a 3 errori
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, error: "Troppi tentativi di accesso. Riprova tra qualche minuto." }

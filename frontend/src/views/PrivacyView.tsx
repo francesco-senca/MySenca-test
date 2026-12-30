@@ -9,6 +9,7 @@ import StatusLavoriGP from "./gp/StatusLavoriGP.js";
 import ResponsabiliGP from "./gp/ResponsabiliGP.js";
 import DocumentazionePrivacyGP from "./gp/DocumentazionePrivacyGP.js";
 import AmministratoriGP from "./gp/AmministratoriGP.js";
+import TotpSetup from "../components/TotpSetup.js";
 import { ResponsabiliApi } from "../services/ResponsabiliApi.js";
 import type { Responsabile } from "../services/ResponsabiliApi.js";
 import { SegnalazioniApi } from "../services/SegnalazioniApi.js";
@@ -248,6 +249,7 @@ export default function PrivacyView({ nome, username, showRoleSwitch, onShowRole
               </>
             )}
             <button className="update-btn" onClick={loadAll}>Aggiorna tutto</button>
+            <TotpSetup username={username} />
           </div>
         )}
 

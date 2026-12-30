@@ -36,3 +36,10 @@ export const DocumentiApi = {
     api.post<{ ok: boolean }>("/documenti/verifica-firma", { pageId, esito }),
   elimina: (pageId: string) => api.post<{ ok: boolean }>("/documenti/elimina", { pageId })
 };
+
+// Lato dipendente: sempre e solo i documenti dell'utente collegato.
+export const MieiDocumentiApi = {
+  list: () => api.get<Documento[]>("/miei-documenti"),
+  caricaFirmato: (pageId: string, fileBase64: string, fileName: string, contentType?: string) =>
+    api.post<{ ok: boolean; error?: string }>("/miei-documenti/carica-firmato", { pageId, fileBase64, fileName, contentType })
+};

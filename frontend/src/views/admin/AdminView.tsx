@@ -14,17 +14,22 @@ import AdminUtenti from "./AdminUtenti.js";
 import AdminTicket from "./AdminTicket.js";
 import AdminAuditLog from "./AdminAuditLog.js";
 import AdminSicurezza from "./AdminSicurezza.js";
+import AdminDispositivi from "./AdminDispositivi.js";
+import AdminBackup from "./AdminBackup.js";
+import { DispositiviApi } from "../../services/DispositiviApi.js";
+import TotpSetup from "../../components/TotpSetup.js";
 
-type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza";
+type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza" | "dispositivi" | "backup";
 
 interface Props {
   nome: string;
+  username: string;
   showRoleSwitch: boolean;
   onShowRoleChooser: () => void;
   onLogout: () => void;
 }
 
-export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onLogout }: Props) {
+export default function AdminView({ nome, username, showRoleSwitch, onShowRoleChooser, onLogout }: Props) {
   const [screen, setScreen] = useState<AdminScreen>("home");
   const [dipendenti, setDipendenti] = useState<Dipendente[]>([]);
   const [dipLoading, setDipLoading] = useState(true);
@@ -32,6 +37,7 @@ export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onL
   const [utentiLoading, setUtentiLoading] = useState(false);
   const [ticket, setTicket] = useState<Ticket[]>([]);
   const [ticketLoading, setTicketLoading] = useState(false);
+  const [dispositiviInAttesa, setDispositiviInAttesa] = useState(0);
 
   const fetchDipendenti = useCallback(async () => {
     setDipLoading(true);
@@ -50,6 +56,12 @@ export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onL
   }, []);
 
   useEffect(() => { fetchDipendenti(); }, [fetchDipendenti]);
+  useEffect(() => {
+    if (screen !== "home") return;
+    DispositiviApi.list()
+      .then(r => setDispositiviInAttesa(r.dispositivi.filter(d => d.stato === "In attesa").length))
+      .catch(() => {}); // solo un contatore: l'errore si vede aprendo la sezione
+  }, [screen]);
   useEffect(() => { if (screen === "utenti") fetchUtenti(); }, [screen, fetchUtenti]);
   useEffect(() => { if (screen === "ticket") fetchTicket(); }, [screen, fetchTicket]);
 
@@ -76,14 +88,21 @@ export default function AdminView({ nome, showRoleSwitch, onShowRoleChooser, onL
         </div>
         <div className="app-content">
           <RoleSwitchMini visible={showRoleSwitch} onClick={onShowRoleChooser} />
-          {screen === "home" && <AdminHome dipendentiSenzaUsername={senzaUsername} onGo={setScreen} />}
+          {screen === "home" && (
+            <>
+              <AdminHome dipendentiSenzaUsername={senzaUsername} dispositiviInAttesa={dispositiviInAttesa} onGo={setScreen} />
+              <TotpSetup username={username} />
+            </>
+          )}
           {screen === "abilitare" && (
             <AdminAbilitare dipendenti={senzaUsername} loading={dipLoading} onRefresh={fetchDipendenti} onCreated={() => { fetchDipendenti(); fetchUtenti(); }} />
           )}
-          {screen === "utenti"  && <AdminUtenti utenti={utenti} loading={utentiLoading} onRefresh={fetchUtenti} />}
+          {screen === "utenti"  && <AdminUtenti usernameCorrente={username} utenti={utenti} loading={utentiLoading} onRefresh={fetchUtenti} />}
           {screen === "ticket"  && <AdminTicket ticket={ticket} loading={ticketLoading} onRefresh={fetchTicket} />}
           {screen === "audit"   && <AdminAuditLog />}
           {screen === "sicurezza" && <AdminSicurezza />}
+          {screen === "dispositivi" && <AdminDispositivi />}
+          {screen === "backup" && <AdminBackup />}
         </div>
       </div>
       <div className="bottom-nav">

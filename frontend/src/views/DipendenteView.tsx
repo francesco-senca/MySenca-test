@@ -1,8 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ProxyApi } from "../services/ProxyApi.js";
+import { MieiDocumentiApi } from "../services/DocumentiApi.js";
 import RoleSwitchMini from "../components/RoleSwitchMini.js";
 import Logo from "../components/Logo.js";
-import { NavIcons } from "../components/NavIcons.js";
+import { NavIcons, TimbraIcons } from "../components/NavIcons.js";
+import {
+  CAUSALI_PRESENZE, MOTIVO_MAX, descriviCausale, causaliDaNote
+} from "../models/causaliTimbratura.js";
 import TotpSetup from "../components/TotpSetup.js";
 
 type DipTab = "Home" | "Ferie/ROL" | "Informazioni" | "Contatti" | "Avvisi" | "Documenti" | "segnalazione" | "timbra" | "turni" | "profilo";
@@ -101,6 +105,8 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   const [comSel, setComSel] = useState<any>(null);
   const [docs, setDocs] = useState<any[]>([]);
   const [docsLoading, setDocsLoading] = useState(false);
+  const [firmaBusy, setFirmaBusy] = useState<string | null>(null);
+  const [firmaMsg, setFirmaMsg] = useState<{ pageId: string; text: string; ok: boolean } | null>(null);
   const [profilo, setProfilo] = useState<any>(null);
   const [contatti, setContatti] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -113,9 +119,18 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   const [timbraTurno, setTimbraTurno] = useState<any>(null);
   const [timbraFuoriTurno, setTimbraFuoriTurno] = useState(false);
 
+  const [timbraCausale, setTimbraCausale] = useState("");
+  const [timbraMotivo, setTimbraMotivo] = useState("");
+  const [tbTab, setTbTab] = useState<"timbra" | "registro">("timbra");
+  const [tbOra, setTbOra] = useState(() => new Date());
+  const [sheet, setSheet] = useState<"ingresso" | "uscita" | null>(null);
+  const [sheetMotivo, setSheetMotivo] = useState("");
+  const [sheetCerca, setSheetCerca] = useState("");
+  const sheetRef = useRef<HTMLDivElement>(null);
+
   const [dimOpen, setDimOpen] = useState(false);
   const [dimMsg, setDimMsg] = useState<{ text: string; type: string } | null>(null);
-  const [dim, setDim] = useState({ data: "", struttura: "", entrata: "", uscita: "", motivo: "" });
+  const [dim, setDim] = useState({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" });
 
   const [ferieForm, setFerieForm] = useState<"Ferie" | "ROL" | null>(null);
   const [ferieInput, setFerieInput] = useState({ inizio: "", fine: "", ore: "", note: "" });
@@ -165,7 +180,34 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
   }
   function loadDocs() {
     setDocsLoading(true);
-    ProxyApi.documentiLista({ username }).then(r => { setDocs(Array.isArray(r) ? r : []); setDocsLoading(false); });
+    // Lettura diretta dal backend (porta anche stato firma e pageId); se non
+    // disponibile si ripiega sul vecchio elenco via n8n, in sola lettura.
+    MieiDocumentiApi.list()
+      .catch(() => ProxyApi.documentiLista({ username }))
+      .then(r => { setDocs(Array.isArray(r) ? r : []); setDocsLoading(false); })
+      .catch(() => { setDocs([]); setDocsLoading(false); });
+  }
+  function caricaFirmato(pageId: string, e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 14 * 1024 * 1024) { setFirmaMsg({ pageId, text: "⚠️ File troppo grande (max 14MB).", ok: false }); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setFirmaBusy(pageId);
+      setFirmaMsg(null);
+      try {
+        await MieiDocumentiApi.caricaFirmato(pageId, String(reader.result), file.name, file.type || "application/octet-stream");
+        setFirmaMsg({ pageId, text: "✅ Documento firmato inviato: ora è in attesa di verifica.", ok: true });
+        loadDocs();
+      } catch (err: any) {
+        setFirmaMsg({ pageId, text: `❌ ${err?.message || "Invio non riuscito."}`, ok: false });
+      } finally {
+        setFirmaBusy(null);
+      }
+    };
+    reader.onerror = () => setFirmaMsg({ pageId, text: "❌ Lettura del file non riuscita.", ok: false });
+    reader.readAsDataURL(file);
   }
 
   useEffect(() => {
@@ -178,9 +220,40 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
       setTimbraStrutturaNome(saved.timbraStrutturaNome || null);
       setTimbraTurno(saved.timbraTurno || null);
       setTimbraFuoriTurno(!!saved.timbraFuoriTurno);
+      setTimbraCausale(saved.timbraCausale || "");
+      setTimbraMotivo(saved.timbraMotivo || "");
       setTimbraMsg({ text: `🔵 Hai un'entrata in corso dalle ${saved.timbratoEntrata}. Ricordati di timbrare l'uscita.`, type: "warn" });
     }
   }, [username, nome]);
+
+  // Orologio della sezione Timbratura: aggiornato ogni secondo solo mentre la sezione è aperta.
+  useEffect(() => {
+    if (tab !== "timbra") return;
+    setTbOra(new Date());
+    const id = setInterval(() => setTbOra(new Date()), 1000);
+    return () => clearInterval(id);
+  }, [tab]);
+
+  // Pannello causale: Esc per chiudere e focus sul campo Cerca all'apertura.
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(null); };
+    document.addEventListener("keydown", onKey);
+    sheetRef.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  function apriSheet(tipo: "ingresso" | "uscita") {
+    setSheetMotivo(""); setSheetCerca(""); setSheet(tipo);
+  }
+  // Conferma la causale scelta (vuota se "Salta") e avvia la timbratura con la logica GPS.
+  function confermaSheet(causale: string) {
+    if (!sheet) return;
+    const motivo = sheetMotivo.trim();
+    const tipo = sheet;
+    setSheet(null);
+    if (tipo === "ingresso") doTimbraEntrata(causale, motivo); else doTimbraUscita(causale, motivo);
+  }
 
   function doRefresh() {
     setRefreshing(true);
@@ -195,7 +268,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
     setTimeout(() => setRefreshing(false), 1000);
   }
 
-  async function doTimbraEntrata() {
+  async function doTimbraEntrata(causale: string, motivo: string) {
     if (!timbraStruttura) { setTimbraMsg({ text: "⚠️ Seleziona una struttura prima di timbrare.", type: "warn" }); return; }
     const strut = strutture.find((s: any) => s.id === timbraStruttura);
     if (!strut) return;
@@ -245,11 +318,14 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
         setTimbratoEntrata(ora);
         setTimbraEntrataFull(n2.toISOString());
         setTimbraStrutturaNome(strut.nome);
+        setTimbraCausale(causale);
+        setTimbraMotivo(motivo);
         setTimbraMsg({ text: `✅ Entrata registrata alle ${ora} — sei a ${Math.round(dist)}m dalla struttura.`, type: "ok" });
         salvaTimbraturaLocale(username, {
           timbratoEntrata: ora, timbraEntrataFull: n2.toISOString(),
           timbraStruttura, timbraStrutturaNome: strut.nome,
-          timbraTurno: turnoValido, timbraFuoriTurno: fuoriTurno
+          timbraTurno: turnoValido, timbraFuoriTurno: fuoriTurno,
+          timbraCausale: causale, timbraMotivo: motivo
         });
       },
       () => setTimbraMsg({ text: "❌ Impossibile rilevare la posizione GPS. Controlla i permessi.", type: "err" }),
@@ -257,7 +333,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
     );
   }
 
-  async function doTimbraUscita() {
+  async function doTimbraUscita(causaleUscita: string, motivoUscita: string) {
     if (!timbratoEntrata || !timbraEntrataFull) return;
     const strut = strutture.find((s: any) => s.id === timbraStruttura);
     if (!strut) return;
@@ -271,6 +347,7 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
         const oggi = now.toISOString().split("T")[0];
         const oreTotali = Math.round((now.getTime() - new Date(timbraEntrataFull).getTime()) / 36000) / 100;
         setTimbraMsg({ text: "⏳ Salvataggio in corso...", type: "warn" });
+        const note = `Ingresso: ${descriviCausale(timbraCausale, timbraMotivo)} · Uscita: ${descriviCausale(causaleUscita, motivoUscita)}`;
         try {
           await ProxyApi.timbra({
             nome, username, struttura: timbraStrutturaNome || strut.nome, data: oggi,
@@ -278,10 +355,14 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
             stato: timbraFuoriTurno ? "Fuori turno" : "Regolare",
             approvazione: timbraFuoriTurno ? "Necessaria approvazione" : "Regolare",
             turno: timbraTurno ? timbraTurno.tipo : "",
+            causaleEntrata: timbraCausale, motivoEntrata: timbraMotivo,
+            causaleUscita, motivoUscita,
+            note,
             lat: pos.coords.latitude, lng: pos.coords.longitude
           });
           setTimbraMsg({ text: `✅ Uscita registrata alle ${ora}. Ore lavorate: ${oreTotali.toFixed(2)}h`, type: "ok" });
           setTimbratoEntrata(null); setTimbraEntrataFull(null);
+          setTimbraCausale(""); setTimbraMotivo("");
           pulisciTimbraturaLocale(username);
           ProxyApi.timbratureRead(username).then(r => setTimbrature(Array.isArray(r) ? r : []));
         } catch {
@@ -312,17 +393,21 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
     if (entrataDt > ora) { setDimMsg({ text: "⚠️ L'orario di entrata non può essere nel futuro.", type: "err" }); return; }
     if (uscitaDt > ora) { setDimMsg({ text: "⚠️ Non puoi registrare un'uscita nel futuro: il turno non è ancora terminato.", type: "err" }); return; }
 
+    const motivo = dim.motivo.trim();
+    const note = `Ingresso: ${descriviCausale(dim.causaleEntrata, "")} · Uscita: ${descriviCausale(dim.causaleUscita, "")} · Timbratura dimenticata${motivo ? ` - ${motivo}` : ""}`;
+
     setDimMsg({ text: "⏳ Invio in corso...", type: "warn" });
     try {
       await ProxyApi.timbra({
         nome, username, struttura: dim.struttura, data: dim.data,
         oraEntrata: dim.entrata, oraUscita: dim.uscita, oreTotali,
         stato: "Dimenticata", approvazione: "Necessaria approvazione", turno: "",
-        note: dim.motivo ? `Timbratura dimenticata - ${dim.motivo}` : "Timbratura dimenticata",
+        causaleEntrata: dim.causaleEntrata, causaleUscita: dim.causaleUscita, motivoEntrata: motivo, motivoUscita: motivo,
+        note,
         lat: null, lng: null
       });
       setDimOpen(false); setDimMsg(null);
-      setDim({ data: "", struttura: "", entrata: "", uscita: "", motivo: "" });
+      setDim({ data: "", struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" });
       setTimbraMsg({ text: "✅ Timbratura inviata. In attesa di approvazione dell'ufficio del personale.", type: "ok" });
       ProxyApi.timbratureRead(username).then(r => setTimbrature(Array.isArray(r) ? r : []));
     } catch {
@@ -526,85 +611,176 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
           </div>
         )}
 
-        {tab === "timbra" && (
+        {tab === "timbra" && (() => {
+          const giorniSett = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+          const mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+          const dataEstesa = `${giorniSett[tbOra.getDay()]}, ${tbOra.getDate()} ${mesi[tbOra.getMonth()]} ${tbOra.getFullYear()}`;
+          const oraStr = `${String(tbOra.getHours()).padStart(2, "0")}:${String(tbOra.getMinutes()).padStart(2, "0")}`;
+          const causaliFiltrate = CAUSALI_PRESENZE.filter(c => c.toLowerCase().includes(sheetCerca.trim().toLowerCase()));
+          const registro = timbrature.slice().sort((a: any, b: any) => (soloData(a.data) > soloData(b.data) ? -1 : soloData(a.data) < soloData(b.data) ? 1 : 0)).slice(0, 30);
+          const giorni: { data: string; items: any[] }[] = [];
+          registro.forEach((tb: any) => {
+            const d = soloData(tb.data);
+            const g = giorni.find(x => x.data === d);
+            if (g) g.items.push(tb); else giorni.push({ data: d, items: [tb] });
+          });
+          return (
           <div>
-            <div className="timbra-card">
-              <div className="timbra-title">Seleziona struttura</div>
-              <select className="struttura-select" value={timbraStruttura} onChange={e => setTimbraStruttura(e.target.value)}>
-                {strutture.length === 0
-                  ? <option value="">⏳ Caricamento strutture...</option>
-                  : <>
-                    <option value="">-- Seleziona struttura --</option>
-                    {strutture.map((s: any) => <option key={s.id} value={s.id}>{s.nome}</option>)}
-                  </>
-                }
-              </select>
-              {!timbratoEntrata
-                ? <button className="timbra-btn entrata" onClick={doTimbraEntrata}>⏱ Timbra Entrata</button>
-                : <>
-                  <div style={{ background: "var(--cyan-light)", borderRadius: "var(--radius-sm)", padding: "1rem", marginBottom: "1rem" }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--teal)", textTransform: "uppercase" }}>Entrata registrata</div>
-                    <div style={{ fontSize: 24, fontWeight: 900, color: "var(--teal-dark)" }}>{timbratoEntrata}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-light)", fontWeight: 600 }}>{timbraStrutturaNome || ""}</div>
-                  </div>
-                  <button className="timbra-btn uscita" onClick={doTimbraUscita}>🔴 Timbra Uscita</button>
-                </>
-              }
-              {timbraMsg && <div className={`timbra-status ${timbraMsg.type}`}>{timbraMsg.text}</div>}
+            <div className="tb-tabs" role="tablist">
+              <button role="tab" aria-selected={tbTab === "timbra"} className={`tb-tab${tbTab === "timbra" ? " active" : ""}`} onClick={() => setTbTab("timbra")}>TIMBRA</button>
+              <button role="tab" aria-selected={tbTab === "registro"} className={`tb-tab${tbTab === "registro" ? " active" : ""}`} onClick={() => setTbTab("registro")}>REGISTRO</button>
             </div>
 
-            <div className="timbra-card">
-              {!dimOpen ? (
-                <button className="dim-toggle" onClick={() => { setDimOpen(true); setDimMsg(null); setDim({ data: oggiISO(), struttura: "", entrata: "", uscita: "", motivo: "" }); }}>🕓 Ho dimenticato di timbrare</button>
-              ) : (
-                <>
-                  <div className="timbra-title">Timbratura dimenticata</div>
-                  <div style={{ fontSize: 12, color: "var(--text-light)", fontWeight: 700, marginBottom: "0.75rem" }}>Inserisci gli orari reali. La timbratura verrà inviata all'ufficio del personale per l'approvazione.</div>
-                  <label className="dim-lbl">Data</label>
-                  <input type="date" className="dim-in" max={oggiISO()} value={dim.data} onChange={e => setDimField("data", e.target.value)} />
-                  <label className="dim-lbl">Struttura</label>
-                  <select className="dim-in" value={dim.struttura} onChange={e => setDimField("struttura", e.target.value)}>
-                    <option value="">-- Seleziona struttura --</option>
-                    {strutture.map((s: any) => <option key={s.id} value={s.nome}>{s.nome}</option>)}
-                  </select>
-                  <div style={{ display: "flex", gap: "0.5rem" }}>
-                    <div style={{ flex: 1 }}><label className="dim-lbl">Ora entrata</label><input type="time" className="dim-in" value={dim.entrata} onChange={e => setDimField("entrata", e.target.value)} /></div>
-                    <div style={{ flex: 1 }}><label className="dim-lbl">Ora uscita</label><input type="time" className="dim-in" value={dim.uscita} onChange={e => setDimField("uscita", e.target.value)} /></div>
+            {tbTab === "timbra" && (
+              <>
+                <div className="tb-clock">
+                  <div className="tb-clock-icon">{TimbraIcons.orologio}</div>
+                  <div>
+                    <div className="tb-clock-azienda">Senca Senior Care Srl</div>
+                    <div className="tb-clock-data">{dataEstesa}</div>
+                    <div className="tb-clock-ora">{oraStr}</div>
                   </div>
-                  <label className="dim-lbl">Motivo (facoltativo)</label>
-                  <input type="text" className="dim-in" placeholder="Es. dimenticanza, problema GPS..." value={dim.motivo} onChange={e => setDimField("motivo", e.target.value)} />
-                  {dimMsg && <div className={`timbra-status ${dimMsg.type}`}>{dimMsg.text}</div>}
-                  <button className="timbra-btn entrata" style={{ marginTop: "0.5rem" }} onClick={inviaTimbraturaDimenticata}>📤 Invia per approvazione</button>
-                  <button className="dim-cancel" onClick={() => { setDimOpen(false); setDimMsg(null); }}>Annulla</button>
-                </>
-              )}
-            </div>
+                </div>
 
-            <div className="timbra-card">
-              <div className="timbra-title">Ultime timbrature</div>
-              {(() => {
-                const ultime = timbrature.slice().sort((a: any, b: any) => (a.data > b.data ? -1 : 1)).slice(0, 5);
-                if (ultime.length === 0) return <div style={{ textAlign: "center", padding: "1rem", color: "var(--text-light)", fontSize: 13, fontWeight: 700 }}>Nessuna timbratura recente</div>;
-                return ultime.map((tb: any, i: number) => {
-                  const isRifiutata = tb.approvazione === "Rifiutata" || tb.approvazione === "Rifiutato";
-                  const appBg = tb.approvazione === "Necessaria approvazione" ? "#FEF3CD" : isRifiutata ? "#FCE4E4" : "#D5F0E0";
-                  const appCol = tb.approvazione === "Necessaria approvazione" ? "#7A5800" : isRifiutata ? "#7A1A1A" : "#1A6B3A";
-                  const appLabel = tb.approvazione === "Necessaria approvazione" ? "⏳ In attesa di approvazione" : tb.approvazione === "Approvata" ? "✅ Approvata" : isRifiutata ? "❌ Rifiutato" : "✅ Regolare";
-                  return (
-                    <div className="ana-row" key={i}>
-                      <div style={{ flex: 1 }}>
-                        <div className="ana-label">{fmtDateIt(tb.data)} · {tb.struttura || "—"}</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--teal)" }}>🕐 {tb.oraEntrata || "—"} → {tb.oraUscita || "—"}</div>
-                        <div style={{ marginTop: 4, display: "inline-block", padding: "2px 8px", borderRadius: 10, fontSize: 10, fontWeight: 800, background: appBg, color: appCol }}>{appLabel}</div>
-                      </div>
-                      <div style={{ fontSize: 14, fontWeight: 900, color: "var(--teal-dark)", marginLeft: 8 }}>{tb.oreTotali > 0 ? `${Number(tb.oreTotali).toFixed(2)}h` : "—"}</div>
+                <label className="tb-field-label" htmlFor="tb-struttura">Struttura</label>
+                <select id="tb-struttura" className="struttura-select" value={timbraStruttura} disabled={!!timbratoEntrata} onChange={e => setTimbraStruttura(e.target.value)}>
+                  {strutture.length === 0
+                    ? <option value="">⏳ Caricamento strutture...</option>
+                    : <>
+                      <option value="">-- Seleziona struttura --</option>
+                      {strutture.map((s: any) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                    </>
+                  }
+                </select>
+
+                {timbratoEntrata && (
+                  <div className="tb-servizio">
+                    In servizio dalle {timbratoEntrata} · {timbraStrutturaNome || "—"} · {timbraCausale || "—"}
+                  </div>
+                )}
+
+                <div className="tb-section">
+                  <div className="tb-section-head">{TimbraIcons.chevronGiu}<span>Presenze</span></div>
+                  <button className="tb-row" disabled={!!timbratoEntrata} onClick={() => {
+                    if (!timbraStruttura) { setTimbraMsg({ text: "⚠️ Seleziona una struttura prima di timbrare.", type: "warn" }); return; }
+                    apriSheet("ingresso");
+                  }}>
+                    <span className="tb-row-icon ingresso">{TimbraIcons.ingresso}</span>
+                    <span className="tb-row-label">Ingresso</span>
+                    <span className="tb-row-chev">{TimbraIcons.chevron}</span>
+                  </button>
+                  <button className="tb-row" disabled={!timbratoEntrata} onClick={() => apriSheet("uscita")}>
+                    <span className="tb-row-icon uscita">{TimbraIcons.uscita}</span>
+                    <span className="tb-row-label">Uscita</span>
+                    <span className="tb-row-chev">{TimbraIcons.chevron}</span>
+                  </button>
+                  <button className="tb-row" onClick={() => { setDimOpen(true); setDimMsg(null); setDim({ data: oggiISO(), struttura: "", entrata: "", uscita: "", motivo: "", causaleEntrata: "", causaleUscita: "" }); }}>
+                    <span className="tb-row-icon dim">{TimbraIcons.dimenticata}</span>
+                    <span className="tb-row-label">Timbratura dimenticata</span>
+                    <span className="tb-row-chev">{TimbraIcons.chevron}</span>
+                  </button>
+                </div>
+
+                {timbraMsg && <div className={`timbra-status ${timbraMsg.type}`} role="status">{timbraMsg.text}</div>}
+
+                {dimOpen && (
+                  <div className="timbra-card" style={{ marginTop: "0.75rem" }}>
+                    <div className="timbra-title">Timbratura dimenticata</div>
+                    <div style={{ fontSize: 12, color: "var(--text-light)", fontWeight: 700, marginBottom: "0.75rem" }}>Inserisci gli orari reali. La timbratura verrà inviata all'ufficio del personale per l'approvazione.</div>
+                    <label className="dim-lbl">Data</label>
+                    <input type="date" className="dim-in" max={oggiISO()} value={dim.data} onChange={e => setDimField("data", e.target.value)} />
+                    <label className="dim-lbl">Struttura</label>
+                    <select className="dim-in" value={dim.struttura} onChange={e => setDimField("struttura", e.target.value)}>
+                      <option value="">-- Seleziona struttura --</option>
+                      {strutture.map((s: any) => <option key={s.id} value={s.nome}>{s.nome}</option>)}
+                    </select>
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <div style={{ flex: 1 }}><label className="dim-lbl">Ora entrata</label><input type="time" className="dim-in" value={dim.entrata} onChange={e => setDimField("entrata", e.target.value)} /></div>
+                      <div style={{ flex: 1 }}><label className="dim-lbl">Ora uscita</label><input type="time" className="dim-in" value={dim.uscita} onChange={e => setDimField("uscita", e.target.value)} /></div>
                     </div>
-                  );
-                });
-              })()}
-            </div>
+                    <label className="dim-lbl">Causale ingresso</label>
+                    <select className="dim-in" value={dim.causaleEntrata} onChange={e => setDimField("causaleEntrata", e.target.value)}>
+                      <option value="">— Nessuna —</option>
+                      {CAUSALI_PRESENZE.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <label className="dim-lbl">Causale uscita</label>
+                    <select className="dim-in" value={dim.causaleUscita} onChange={e => setDimField("causaleUscita", e.target.value)}>
+                      <option value="">— Nessuna —</option>
+                      {CAUSALI_PRESENZE.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <label className="dim-lbl">Motivo (facoltativo)</label>
+                    <input type="text" className="dim-in" maxLength={MOTIVO_MAX} placeholder="Es. dimenticanza, problema GPS..." value={dim.motivo} onChange={e => setDimField("motivo", e.target.value)} />
+                    {dimMsg && <div className={`timbra-status ${dimMsg.type}`}>{dimMsg.text}</div>}
+                    <button className="timbra-btn entrata" style={{ marginTop: "0.5rem" }} onClick={inviaTimbraturaDimenticata}>📤 Invia per approvazione</button>
+                    <button className="dim-cancel" onClick={() => { setDimOpen(false); setDimMsg(null); }}>Annulla</button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {tbTab === "registro" && (
+              <>
+                {giorni.length === 0
+                  ? <div className="tb-vuoto">Nessuna timbratura recente</div>
+                  : giorni.map(g => (
+                    <div key={g.data}>
+                      <div className="tb-giorno">{fmtDateIt(g.data)}</div>
+                      {g.items.map((tb: any, i: number) => {
+                        const isRifiutata = tb.approvazione === "Rifiutata" || tb.approvazione === "Rifiutato";
+                        const appBg = tb.approvazione === "Necessaria approvazione" ? "#FEF3CD" : isRifiutata ? "#FCE4E4" : "#D5F0E0";
+                        const appCol = tb.approvazione === "Necessaria approvazione" ? "#7A5800" : isRifiutata ? "#7A1A1A" : "#1A6B3A";
+                        const appLabel = tb.approvazione === "Necessaria approvazione" ? "⏳ In attesa di approvazione" : tb.approvazione === "Approvata" ? "✅ Approvata" : isRifiutata ? "❌ Rifiutato" : "✅ Regolare";
+                        const daNote = causaliDaNote(tb.note);
+                        const cEnt = tb.causaleEntrata || daNote?.entrata || "";
+                        const cUsc = tb.causaleUscita || daNote?.uscita || "";
+                        return (
+                          <div className="tb-reg-card" key={i}>
+                            <div className="tb-reg-main">
+                              <div className="tb-reg-orari">{tb.oraEntrata || "—"} → {tb.oraUscita || "—"}</div>
+                              <div className="tb-reg-meta">{tb.struttura || "—"}</div>
+                              {(cEnt || cUsc) && <div className="tb-reg-causali">{cEnt && <>Ingresso: {cEnt}</>}{cEnt && cUsc && " · "}{cUsc && <>Uscita: {cUsc}</>}</div>}
+                              <div className="tb-badge" style={{ background: appBg, color: appCol }}>{appLabel}</div>
+                            </div>
+                            <div className="tb-reg-ore">{tb.oreTotali > 0 ? `${Number(tb.oreTotali).toFixed(2)}h` : "—"}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                <button className="tb-aggiorna" onClick={() => ProxyApi.timbratureRead(username).then(r => setTimbrature(Array.isArray(r) ? r : []))}>Aggiorna</button>
+              </>
+            )}
+
+            {sheet && (
+              <div className="tb-overlay" onClick={() => setSheet(null)}>
+                <div className="tb-sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="tb-sheet-titolo" onClick={e => e.stopPropagation()}>
+                  <div className="tb-sheet-head">
+                    <button className="tb-sheet-x" aria-label="Chiudi" onClick={() => setSheet(null)}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><line x1="5" y1="5" x2="19" y2="19" /><line x1="19" y1="5" x2="5" y2="19" /></svg>
+                    </button>
+                    <div className="tb-sheet-title" id="tb-sheet-titolo">Causali (Presenze)</div>
+                    <button className="tb-sheet-salta" onClick={() => confermaSheet("")}>Salta</button>
+                  </div>
+                  <div className="tb-cerca">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" /></svg>
+                    <input type="search" aria-label="Cerca" placeholder="Cerca…" value={sheetCerca} onChange={e => setSheetCerca(e.target.value)} />
+                  </div>
+                  <input type="text" className="tb-motivo" maxLength={MOTIVO_MAX} aria-label="Motivo" placeholder="Motivo (facoltativo)" value={sheetMotivo} onChange={e => setSheetMotivo(e.target.value)} />
+                  <div className="tb-lista">
+                    {causaliFiltrate.map(c => (
+                      <button className="tb-causale" key={c} onClick={() => confermaSheet(c)}>
+                        <span className="tb-causale-label">{c}</span>
+                        <span className="tb-row-chev">{TimbraIcons.chevron}</span>
+                      </button>
+                    ))}
+                    {causaliFiltrate.length === 0 && <div className="tb-vuoto">Nessuna causale trovata</div>}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {tab === "turni" && (
           turniLoading ? (
@@ -808,6 +984,31 @@ export default function DipendenteView({ username, nome, mansione, ruolo, create
                   {d.note && <div style={{ fontSize: 12, color: "var(--text-light)", marginTop: 2 }}>{d.note}</div>}
                   {link && <div style={{ marginTop: 6 }}><a href={link} target="_blank" rel="noreferrer" style={{ color: "var(--teal)", fontWeight: 700, fontSize: 13 }}>📎 Apri / scarica</a></div>}
                   {d.caricatoDa && <div style={{ fontSize: 10, color: "var(--text-light)", marginTop: 4 }}>Caricato da {d.caricatoDa}</div>}
+                  {d.richiedeFirma && d.pageId && (() => {
+                    const daFirmare = d.statoFirma === "Da firmare" || d.statoFirma === "Respinto";
+                    const badge =
+                      d.statoFirma === "Da firmare" ? { t: "✍️ Da firmare", bg: "#FEF3CD", c: "#7A5800" } :
+                      d.statoFirma === "Respinto" ? { t: "❌ Firma respinta: ricarica il documento firmato", bg: "#FCE4E4", c: "#7A1A1A" } :
+                      d.statoFirma === "In attesa di verifica" ? { t: "🔍 Firmato, in attesa di verifica", bg: "#DDEEFF", c: "#1A4A7A" } :
+                      d.statoFirma === "Firmato" ? { t: "✅ Firmato", bg: "#D5F0E0", c: "#1A6B3A" } : null;
+                    return (
+                      <div style={{ marginTop: 8 }}>
+                        {badge && <div style={{ display: "inline-block", padding: "2px 9px", borderRadius: 10, fontSize: 11, fontWeight: 800, background: badge.bg, color: badge.c }}>{badge.t}</div>}
+                        {daFirmare && (
+                          <>
+                            <div style={{ fontSize: 11, color: "var(--text-light)", marginTop: 6 }}>Scarica il documento, firmalo e ricaricalo qui.</div>
+                            <label className="update-btn" style={{ display: "block", textAlign: "center", marginTop: 6, background: "var(--teal)", cursor: firmaBusy ? "default" : "pointer", opacity: firmaBusy && firmaBusy !== d.pageId ? 0.5 : 1 }}>
+                              {firmaBusy === d.pageId ? "Invio in corso..." : "📤 Carica documento firmato"}
+                              <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" style={{ display: "none" }} disabled={!!firmaBusy} onChange={e => caricaFirmato(d.pageId, e)} />
+                            </label>
+                          </>
+                        )}
+                        {firmaMsg && firmaMsg.pageId === d.pageId && (
+                          <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: firmaMsg.ok ? "#1A6B3A" : "#7A1A1A" }}>{firmaMsg.text}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

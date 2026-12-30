@@ -4,12 +4,13 @@ import { RUOLI_CON_INTERFACCIA } from "../../models/domain.js";
 import { UtentiApi } from "../../services/UtentiApi.js";
 
 interface Props {
+  usernameCorrente: string;
   utenti: UtenteWebApp[];
   loading: boolean;
   onRefresh: () => void;
 }
 
-export default function AdminUtenti({ utenti, loading, onRefresh }: Props) {
+export default function AdminUtenti({ usernameCorrente, utenti, loading, onRefresh }: Props) {
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -24,6 +25,21 @@ export default function AdminUtenti({ utenti, loading, onRefresh }: Props) {
     setBusyId(u.pageId);
     try {
       await UtentiApi.riattiva(u.pageId);
+      onRefresh();
+    } catch (err: any) {
+      alert(err?.message || "Errore nell'operazione. Riprova.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+  async function cambiaAttivo(u: UtenteWebApp, attivo: boolean) {
+    const domanda = attivo
+      ? `Riattivare l'utenza "${u.username}"? Potrà accedere di nuovo con la sua password.`
+      : `Disattivare l'utenza "${u.username}"? Non potrà più accedere e le sue sessioni aperte verranno chiuse. Potrai riattivarla in qualsiasi momento.`;
+    if (!confirm(domanda)) return;
+    setBusyId(u.pageId);
+    try {
+      await UtentiApi.setAttivo(u.pageId, u.username, attivo);
       onRefresh();
     } catch (err: any) {
       alert(err?.message || "Errore nell'operazione. Riprova.");
@@ -111,7 +127,7 @@ export default function AdminUtenti({ utenti, loading, onRefresh }: Props) {
                   style={{ width: "100%", background: "var(--teal)", color: "white", border: "none", borderRadius: 20, padding: "0.6rem", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "Satoshi,sans-serif", marginBottom: 8 }}
                   disabled={busy} onClick={() => riattiva(u)}
                 >
-                  {busy ? "Attendere..." : "🔓 Riattiva utenza"}
+                  {busy ? "Attendere..." : "🔓 Sblocca utenza"}
                 </button>
               </>
             )}
@@ -126,6 +142,14 @@ export default function AdminUtenti({ utenti, loading, onRefresh }: Props) {
                 <button key={r} className={`com-pill${u.ruoliAggiuntivi.includes(r) ? " on" : ""}`} disabled={busy} onClick={() => toggleRuoloAgg(u, r)}>{r}</button>
               ))}
             </div>
+            {(!u.attivo || u.username.toLowerCase() !== usernameCorrente.toLowerCase()) && (
+              <button
+                style={{ width: "100%", background: u.attivo ? "white" : "var(--teal)", color: u.attivo ? "var(--teal-dark)" : "white", border: `2px solid ${u.attivo ? "var(--teal-dark)" : "var(--teal)"}`, borderRadius: 20, padding: "0.5rem", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "Satoshi,sans-serif", marginBottom: 8 }}
+                disabled={busy} onClick={() => cambiaAttivo(u, !u.attivo)}
+              >
+                {busy ? "Attendere..." : u.attivo ? "⏸ Disattiva utenza" : "▶ Riattiva utenza"}
+              </button>
+            )}
             <button
               style={{ width: "100%", background: "var(--coral)", color: "white", border: "none", borderRadius: 20, padding: "0.6rem", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "Satoshi,sans-serif" }}
               disabled={busy} onClick={() => elimina(u)}

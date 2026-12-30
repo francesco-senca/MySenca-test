@@ -2,6 +2,8 @@
 
 Backend Express/TS + frontend React/TS, al posto del vecchio n8n+vanilla-JS (`index.html` in radice è la versione legacy). Notion resta il database, dietro il Model layer del backend: il frontend non lo chiama mai direttamente.
 
+Per la descrizione di ogni funzionalità, ruolo per ruolo, vedi [FUNZIONALITA.md](FUNZIONALITA.md).
+
 ## Struttura
 
 ```
@@ -46,6 +48,25 @@ Il `Dockerfile` in radice costruisce frontend e backend in un'unica immagine (il
 
 - `CORS_ORIGIN` sia impostata (es. `https://mysenca.onrender.com`), altrimenti non parte;
 - `WEB_CONCURRENCY` sia 1: l'audit log usa una cache in memoria e non regge più istanze.
+
+### Dispositivi autorizzati
+
+1. Crea il database Notion, una volta sola, dalla cartella `backend` con il `.env` compilato: `npx tsx src/scripts/creaDatabaseDispositivi.ts`.
+2. Imposta su Render `NOTION_DB_DISPOSITIVI` con il valore stampato. La funzione parte in modalità **osserva**: registra, non blocca.
+3. Approva i dispositivi da Admin → Dispositivi, a partire dai tuoi.
+4. Imposta `DISPOSITIVI_MODALITA=blocca`. Chi ha una sessione aperta prima del passo 2 dovrà rifare il login.
+
+### Backup delle timbrature
+
+1. Crea un bucket compatibile S3 in UE con **Object Lock attivo** e una chiave di accesso limitata a quel bucket (lettura, scrittura, elenco, lettura e scrittura dei blocchi; **non** cancellazione né aggiramento del blocco).
+2. Condividi il database Notion delle timbrature con l'integrazione e copia il suo ID.
+3. Genera `BACKUP_ENCRYPTION_KEY` e conservane almeno due copie fuori da Render (es. gestore di password aziendale e cassaforte). **Senza la chiave i backup sono illeggibili.**
+4. Imposta le variabili `BACKUP_*` e `NOTION_DB_TIMBRATURE` (vedi [`backend/.env.example`](backend/.env.example)). Il primo backup parte un minuto dopo l'avvio.
+5. In Admin → Backup timbrature controlla i campi salvati ed esclusi, poi premi **Verifica**.
+6. Quando tutto è confermato valuta `BACKUP_BLOCCO=COMPLIANCE`: da quel momento nessuno, nemmeno il titolare dell'account, può cancellare le nuove copie prima della scadenza.
+7. Imposta sul bucket una regola che elimini i file dopo la scadenza (circa 3.660 giorni): l'app non cancella mai nulla.
+
+**Recupero**, dalla cartella `backend`, senza bisogno di Notion o n8n: `npx tsx src/scripts/recuperaTimbrature.ts cartella`. Crea un CSV con l'ultima versione di ogni timbratura e un file con tutte le versioni. Non scrive su Notion. Provalo almeno una volta l'anno. Il formato dei file è descritto in `backend/src/services/ArchivioBackupService.ts`.
 
 ## CI
 

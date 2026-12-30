@@ -8,6 +8,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { TokenService } from "../services/TokenService.js";
 import { SessionValidityService } from "../services/SessionValidityService.js";
+import { DispositiviService } from "../services/DispositiviService.js";
 
 export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers["authorization"] || "";
@@ -34,6 +35,17 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   }
   if (!stato.valida) {
     res.status(401).json({ ok: false, error: "Utenza disattivata o bloccata. Contatta un amministratore." });
+    return;
+  }
+
+  // Il token vale solo sul dispositivo su cui è stato emesso, finché è autorizzato.
+  const dispositivo = await DispositiviService.verificaSessione(req, payload.username, stato.ruoli, payload.did);
+  if (dispositivo === "errore") {
+    res.status(503).json({ ok: false, error: "Servizio temporaneamente non disponibile. Riprova tra poco." });
+    return;
+  }
+  if (dispositivo === "negato") {
+    res.status(401).json({ ok: false, error: "Dispositivo non autorizzato. Effettua di nuovo l'accesso." });
     return;
   }
 

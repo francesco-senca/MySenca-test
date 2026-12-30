@@ -15,6 +15,7 @@ import { dipendentiProxyRouter } from "./routes/proxy.routes.js";
 import { postsRouter } from "./routes/posts.routes.js";
 import { incaricatiRouter } from "./routes/incaricati.routes.js";
 import { documentiRouter } from "./routes/documenti.routes.js";
+import { mieiDocumentiRouter } from "./routes/mieiDocumenti.routes.js";
 import { segnalazioniRouter } from "./routes/segnalazioni.routes.js";
 import { ticketRouter } from "./routes/ticket.routes.js";
 import { statusLavoriRouter } from "./routes/statusLavori.routes.js";
@@ -25,12 +26,16 @@ import { auditRouter } from "./routes/audit.routes.js";
 import { turniRouter } from "./routes/turni.routes.js";
 import { contattiRouter } from "./routes/contatti.routes.js";
 import { totpRouter } from "./routes/totp.routes.js";
+import { dispositiviRouter } from "./routes/dispositivi.routes.js";
+import { backupRouter } from "./routes/backup.routes.js";
 import { securityAuditIngestRouter, securityAuditReadRouter } from "./routes/securityAudit.routes.js";
 import { auditMiddleware } from "./middleware/audit.middleware.js";
 import { apiLimiter, authLimiter } from "./middleware/rateLimit.middleware.js";
 import { authMiddleware } from "./middleware/auth.middleware.js";
 import { requireRole } from "./middleware/role.middleware.js";
 import { RotationService } from "./services/RotationService.js";
+import { DispositiviService } from "./services/DispositiviService.js";
+import { BackupTimbratureService } from "./services/BackupTimbratureService.js";
 
 // Startup guards — fail fast on misconfiguration that would break security in production
 if (process.env.NODE_ENV === "production") {
@@ -46,6 +51,8 @@ if (process.env.NODE_ENV === "production") {
     process.exit(1);
   }
 }
+
+DispositiviService.verificaConfigurazione();
 
 // Rete di sicurezza a livello di processo — trovata necessaria testando oggi
 // l'autenticazione: alcuni controller (preesistenti, non introdotti da questo
@@ -161,7 +168,10 @@ app.use("/api/proxy", requireRole("Gestione personale", "Dipendente"), dipendent
 app.use("/api/posts", requireRole("Privacy"), postsRouter);
 app.use("/api/incaricati", requireRole("Privacy"), incaricatiRouter);
 app.use("/api/documenti", requireRole("Gestione personale", "Privacy"), documentiRouter);
+app.use("/api/miei-documenti", requireRole("Dipendente"), mieiDocumentiRouter);
 app.use("/api/segnalazioni", requireRole("Privacy"), segnalazioniRouter);
+app.use("/api/dispositivi", requireRole("Admin"), dispositiviRouter);
+app.use("/api/backup-timbrature", requireRole("Admin"), backupRouter);
 app.use("/api/ticket", requireRole("Admin"), ticketRouter);
 app.use("/api/status-lavori", requireRole("Privacy"), statusLavoriRouter);
 app.use("/api/responsabili", requireRole("Privacy"), responsabiliRouter);
@@ -182,6 +192,8 @@ if (fs.existsSync(frontendDist)) {
 
 const PORT = Number(process.env.PORT || 3001);
 app.listen(PORT, () => console.log(`MySenca backend on :${PORT}`));
+
+BackupTimbratureService.programma();
 
 const ONE_DAY = 24 * 60 * 60 * 1000;
 setInterval(async () => {

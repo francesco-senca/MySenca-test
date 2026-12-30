@@ -12,6 +12,8 @@ export const UtentiApi = {
   crea: (payload: CreaUtenzaPayload) => api.post<CreaUtenzaResult>("/utenti", payload),
   elimina: (pageId: string, username: string) => api.post<{ ok: boolean }>("/utenti/elimina", { pageId, username }),
   riattiva: (pageId: string) => api.post<{ ok: boolean }>("/utenti/riattiva", { pageId }),
+  setAttivo: (pageId: string, username: string, attivo: boolean) =>
+    api.post<{ ok: boolean }>("/utenti/attivo", { pageId, username, attivo }),
   aggiornaRuoli: (pageId: string, ruolo?: Ruolo, ruoliAggiuntivi?: Ruolo[]) =>
     api.post<{ ok: boolean }>("/utenti/ruoli", { pageId, ruolo, ruoliAggiuntivi })
 };
