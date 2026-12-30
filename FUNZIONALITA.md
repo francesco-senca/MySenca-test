@@ -241,7 +241,8 @@ Navigazione con **Home · Da abilitare · Utenti · Ticket**. Dalla Home si ragg
 
 ### Utenti web app
 - Ricerca per username o email.
-- Si possono **cambiare i ruoli** (principale e aggiuntivi), **riattivare** un'utenza bloccata o **eliminare** un'utenza.
+- Si possono **cambiare i ruoli** (principale e aggiuntivi), **sbloccare** un'utenza bloccata, **disattivare** e **riattivare** un'utenza o **eliminarla**.
+- La disattivazione chiude subito le sessioni aperte e conserva ruoli, password e dispositivi. Non si può disattivare la propria utenza.
 
 ### Dispositivi
 - Elenco dei dispositivi registrati, con utente, stato, prima registrazione e ultimo login. Quelli in attesa sono in cima; il loro numero compare nella Home.

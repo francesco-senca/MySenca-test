@@ -96,7 +96,7 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
           {screen === "abilitare" && (
             <AdminAbilitare dipendenti={senzaUsername} loading={dipLoading} onRefresh={fetchDipendenti} onCreated={() => { fetchDipendenti(); fetchUtenti(); }} />
           )}
-          {screen === "utenti"  && <AdminUtenti utenti={utenti} loading={utentiLoading} onRefresh={fetchUtenti} />}
+          {screen === "utenti"  && <AdminUtenti usernameCorrente={username} utenti={utenti} loading={utentiLoading} onRefresh={fetchUtenti} />}
           {screen === "ticket"  && <AdminTicket ticket={ticket} loading={ticketLoading} onRefresh={fetchTicket} />}
           {screen === "audit"   && <AdminAuditLog />}
           {screen === "sicurezza" && <AdminSicurezza />}

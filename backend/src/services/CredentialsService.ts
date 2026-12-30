@@ -3,6 +3,7 @@ import { DipendentiModel } from "../models/DipendentiModel.js";
 import { PasswordService } from "./PasswordService.js";
 import { EmailService } from "./EmailService.js";
 import { DispositiviService } from "./DispositiviService.js";
+import { SessionValidityService } from "./SessionValidityService.js";
 import type { CreaUtenzaInput, CreaUtenzaResult } from "../types/domain.js";
 
 export const CredentialsService = {
@@ -38,6 +39,17 @@ export const CredentialsService = {
     const dip = await DipendentiModel.findByUsername(username);
     if (dip) await DipendentiModel.clearUsername(dip.pageId);
     await DispositiviService.dimenticaUtente(username);
+  },
+
+  // Sospende o ripristina l'accesso senza toccare ruoli, password e dispositivi.
+  async impostaAttivo(pageId: string, attivo: boolean, admin: string): Promise<{ ok: boolean; error?: string }> {
+    const utente = await UtentiModel.get(pageId);
+    if (!attivo && utente.username.toLowerCase() === admin.toLowerCase()) {
+      return { ok: false, error: "Non puoi disattivare la tua utenza." };
+    }
+    await UtentiModel.setAttivo(pageId, attivo);
+    SessionValidityService.dimentica(utente.username);
+    return { ok: true };
   },
 
   async riattivaUtenza(pageId: string): Promise<void> {

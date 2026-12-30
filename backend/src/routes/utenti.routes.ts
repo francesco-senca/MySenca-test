@@ -6,4 +6,5 @@ utentiRouter.get("/", UtentiController.list);
 utentiRouter.post("/", UtentiController.crea);
 utentiRouter.post("/elimina", UtentiController.elimina);
 utentiRouter.post("/riattiva", UtentiController.riattiva);
+utentiRouter.post("/attivo", UtentiController.attivo);
 utentiRouter.post("/ruoli", UtentiController.aggiornaRuoli);
