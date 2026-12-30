@@ -260,6 +260,13 @@ Navigazione con **Home · Da abilitare · Utenti · Ticket**. Dalla Home si ragg
 - **Catena hash**: ogni record contiene l'hash del record precedente (SHA-256).
 - **"Verifica integrità catena"** rileva record alterati o cancellati. In caso di anomalia mostra i link diretti ai record Notion coinvolti.
 
+### Backup timbrature
+- Copia automatica giornaliera delle timbrature in un archivio esterno a Notion, conservata per **almeno 10 anni** e protetta da modifica e cancellazione.
+- La prima copia comprende tutto lo storico, le successive ciò che è stato creato o modificato. Ogni versione salvata resta disponibile, anche se la timbratura viene poi corretta o cancellata da Notion.
+- La posizione GPS **non** viene copiata.
+- La schermata mostra gli ultimi backup, gli errori e i ritardi oltre 48 ore. **"Esegui backup ora"** ne avvia uno. **"Verifica"** scarica una copia e controlla che sia integra e leggibile.
+- Se il backup non è configurato, la schermata indica cosa manca.
+
 ### Sicurezza — vulnerabilità delle dipendenze
 - Risultato dell'ultimo controllo automatico settimanale (GitHub Actions + `npm audit`) su backend e frontend, con i conteggi per gravità e i dettagli.
 - **Storico** dei controlli.
@@ -271,6 +278,7 @@ Navigazione con **Home · Da abilitare · Utenti · Ticket**. Dalla Home si ragg
 | Funzione | Quando | Cosa fa |
 |---|---|---|
 | **Rotazione password** | ogni 24 ore (il primo controllo parte 24 ore dopo l'avvio del server) | Le utenze attive con la password più vecchia di **90 giorni** ricevono una nuova password generata, inviata via email |
+| **Backup timbrature** | ogni giorno (controllo ogni ora, recupera i ritardi) | Copia cifrata nell'archivio esterno, conservata almeno 10 anni; avviso via email se non riesce |
 | **Controllo vulnerabilità** | ogni lunedì alle 6:00 UTC e a ogni push su `main` | `npm audit` su backend e frontend; il report va nella sezione Admin → Sicurezza |
 | **CI di build** | a ogni push su `main` e su ogni PR | Typecheck e build di backend e frontend, più la build dell'immagine Docker |
 | **Revoca delle sessioni** | continua | Gli account disattivati o bloccati perdono l'accesso entro pochi secondi |
@@ -316,6 +324,7 @@ Tutte le rotte sono sotto `/api` e richiedono un token, tranne `health`, `auth/*
 | `/miei-documenti` | Dipendente | Elenco dei **propri** documenti, carica firmato (solo sui propri documenti "Da firmare" o "Respinto") |
 | `/dipendenti` | Admin, GP | Elenco, senza username, salva anagrafica |
 | `/utenti` | Admin | Elenco, crea, elimina, riattiva, ruoli |
+| `/backup-timbrature` | Admin | Stato, esegui, verifica |
 | `/dispositivi` | Admin | Elenco, cambio di stato |
 | `/ticket` | Admin | Elenco, crea, stato, note |
 | `/audit` | Admin | Elenco, verifica catena, evento |

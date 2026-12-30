@@ -15,10 +15,11 @@ import AdminTicket from "./AdminTicket.js";
 import AdminAuditLog from "./AdminAuditLog.js";
 import AdminSicurezza from "./AdminSicurezza.js";
 import AdminDispositivi from "./AdminDispositivi.js";
+import AdminBackup from "./AdminBackup.js";
 import { DispositiviApi } from "../../services/DispositiviApi.js";
 import TotpSetup from "../../components/TotpSetup.js";
 
-type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza" | "dispositivi";
+type AdminScreen = "home" | "abilitare" | "utenti" | "ticket" | "audit" | "sicurezza" | "dispositivi" | "backup";
 
 interface Props {
   nome: string;
@@ -101,6 +102,7 @@ export default function AdminView({ nome, username, showRoleSwitch, onShowRoleCh
           {screen === "audit"   && <AdminAuditLog />}
           {screen === "sicurezza" && <AdminSicurezza />}
           {screen === "dispositivi" && <AdminDispositivi />}
+          {screen === "backup" && <AdminBackup />}
         </div>
       </div>
       <div className="bottom-nav">

@@ -4,7 +4,7 @@ import type { Dipendente } from "../../models/domain.js";
 interface Props {
   dipendentiSenzaUsername: Dipendente[];
   dispositiviInAttesa: number;
-  onGo: (view: "abilitare" | "utenti" | "audit" | "sicurezza" | "dispositivi") => void;
+  onGo: (view: "abilitare" | "utenti" | "audit" | "sicurezza" | "dispositivi" | "backup") => void;
 }
 
 export default function AdminHome({ dipendentiSenzaUsername, dispositiviInAttesa, onGo }: Props) {
@@ -47,6 +47,15 @@ export default function AdminHome({ dipendentiSenzaUsername, dispositiviInAttesa
         <div className="dip-half-orb"></div>
         <div className="dip-half-label">{dispositiviInAttesa > 0 ? `${dispositiviInAttesa} in attesa` : "Autorizza"}</div>
         <div className="dip-half-value" style={{ fontSize: 20 }}>📱 Dispositivi</div>
+      </div>
+      <div
+        className="dip-half-card"
+        style={{ background: "var(--teal-dark)", minHeight: 90, marginTop: "0.6rem", cursor: "pointer" }}
+        onClick={() => onGo("backup")}
+      >
+        <div className="dip-half-orb"></div>
+        <div className="dip-half-label">Conserva</div>
+        <div className="dip-half-value" style={{ fontSize: 20 }}>🗄️ Backup timbrature</div>
       </div>
       <div
         className="dip-half-card"
